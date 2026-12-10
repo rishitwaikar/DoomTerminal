@@ -70,7 +70,7 @@ AUTO_DEMO = ("SCANNER_MOCK" not in os.environ and "--check" not in sys.argv and 
 if AUTO_DEMO:
     os.environ["SCANNER_MOCK"] = "1"              # read by scanner/sources.py when it is imported below
 
-from scanner import assistant, bots, credit, doombt, events, filings, globe, lab, live, markets, metrics, obbdata, obbx, portfolio, research, series, sources, stage, television, value  # noqa: E402
+from scanner import agent_pipeline, assistant, bots, credit, doombt, events, filings, globe, lab, live, markets, metrics, obbdata, obbx, portfolio, research, series, sources, stage, television, value  # noqa: E402
 from scanner import engine as eng  # noqa: E402
 from scanner import insiders as insidersmod  # noqa: E402
 from scanner import options as optmod  # noqa: E402
@@ -156,6 +156,18 @@ class Host:
     def portfolio():
         items = portfolio.clean(eng._load_json(P_PORTFOLIO, []))
         return portfolio.analyse(items, closes([BENCH] + [p["und"] for p in items]), BENCH, markets.CUR.get("unit", "units"), "options" in markets.CUR["tabs"])
+
+    @staticmethod
+    def agent_fns():
+        """The data behind the tabs for the AI Agents run: scanner screens, market summary, insiders, calendar, research, value."""
+        def gather(mids):
+            rows = ENGINE.rows()
+            top = [r["t"] for r in sorted(rows, key=lambda r: -((r.get("r_m3") or 0) + (r.get("r_m6") or 0)))[:10]]
+            res = {"screens": rows, "market": (ENGINE.results or {}).get("market"), "insiders": insidersmod.demo(rows, 90, None),
+                   "calendar": Host.events(14), "research": {t: research.research(t, ENGINE.side_limiter(), ENGINE.history(t)) for t in top[:3]}}
+            res["value"] = [v for v in value.payload([r["t"] for r in rows], {r["t"]: r for r in rows}, {r["t"]: r.get("fund") or {} for r in rows})["rows"] if v["passed"] >= 3][:25] if US else []
+            return res
+        return {"gather": gather, "analyse": Host.portfolio}
 
     @staticmethod
     def events(days=4):
@@ -403,6 +415,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, dict(bots.info(), doombt={"ranges": doombt.RANGES, "max_perms": doombt.MAX_PERMS}))
             if u.path == "/api/live":                         # DoomBot > Live trader (scanner/live.py)
                 return self._send(200, live.view())
+            if u.path == "/api/agents/state":                 # AI Agents tab: stage-by-stage state of one run (scanner/agent_pipeline.py)
+                try:
+                    return self._send(200, agent_pipeline.get(q.get("id")).view())
+                except ValueError as e:
+                    return self._send(404, {"error": str(e)})
             if u.path == "/api/flows":                        # DoomBot > Flows: the outside series and the globe (scanner/series.py, scanner/globe.py)
                 if q.get("headlines"):                        # the newest articles for one news search
                     try:
@@ -684,6 +701,15 @@ class Handler(BaseHTTPRequestHandler):
                                     "altman_z": m.get("altman_z")}})
                 matches = value.screen(stocks, preset, bool(b.get("safety_filter", True)))
                 return self._send(200, {"preset": preset, "safety_filter": bool(b.get("safety_filter", True)), "universe_count": len(universe), "count": len(matches), "rows": matches})
+            if u.path in ("/api/agents/start", "/api/agents/confirm", "/api/agents/cancel"):   # AI Agents tab (scanner/agent_pipeline.py)
+                try:
+                    if u.path.endswith("start"):
+                        mk = b.get("market") if isinstance(b.get("market"), str) else "all"
+                        return self._send(200, agent_pipeline.start(Host.agent_fns(), market=mk, kind=b.get("kind") or "xsmom", params=b.get("params") if isinstance(b.get("params"), dict) else {}).view())
+                    r = agent_pipeline.get(b.get("id"))
+                    return self._send(200, (r.confirm() if u.path.endswith("confirm") else r.cancel()).view())
+                except ValueError as e:
+                    return self._send(200, {"error": str(e)})
             if u.path == "/api/live":                          # Live trader: every action here is a press of a button on the page
                 try:
                     what = b.get("what")
