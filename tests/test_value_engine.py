@@ -4,11 +4,27 @@ from scanner.value import (
     altman_z, cash_flow_analysis, earnings_power_value, earnings_yield,
     graham_formula, graham_number, margin_of_safety, multi_year_growth,
     net_current_asset_value, owner_earnings, peg, piotroski_f_score,
-    reverse_dcf, return_on_capital, roic, screen, two_stage_dcf,
+    latest, reverse_dcf, series, return_on_capital, roic, screen, two_stage_dcf,
 )
 
 
 class ValueEngineTests(unittest.TestCase):
+    def test_series_and_latest_accept_any_shape(self):
+        nan = float("nan")
+        for raw, seq, last in ((5.5, [5.5], 5.5), (None, [], None), (nan, [], None), ([], [], None),
+                               ([1, None, 3], [1, None, 3], 3), ([2, nan], [2, nan], 2), ("x", [], None)):
+            with self.subTest(raw=raw):
+                self.assertEqual(len(series(raw)), len(seq))
+                self.assertEqual(latest(raw), last)
+
+    def test_value_path_with_scalar_fields(self):
+        for raw in (5.5, None, float("nan"), [], [1, 2, 3]):
+            with self.subTest(raw=raw):
+                s = series(raw)
+                earnings_power_value(s, .2, .09, 0, 0, 10)
+                multi_year_growth(s)
+                screen([{"ticker": "A", "fundamentals": {"pe": latest(raw)}}], "S1")
+
     def test_cash_flow_analysis(self):
         result = cash_flow_analysis({"ocf": 120, "capex": 20, "revenue": 500,
                                      "ni": 80, "mcap": 1000, "ev": 1100})

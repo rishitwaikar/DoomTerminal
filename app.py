@@ -648,9 +648,10 @@ class Handler(BaseHTTPRequestHandler):
                         return {"ticker": t, "error": f"Fundamentals unavailable for {t}: {type(e).__name__}: {' '.join(str(e).split())[:240]}"}
                     if not f:
                         return {"ticker": t, "error": f"No fundamentals found for {t}.", "code": "fundamentals_not_found"}
-                    latest = lambda k: next((v for v in reversed(f.get(k, [])) if v is not None), None)
+                    f = dict(f)  # the fetch cache returns a shared dict; never overwrite its series with scalars
+                    latest = lambda k: value.latest(f.get(k))
                     price = f.get("price") or next((r.get("price") for r in ENGINE.rows() if r.get("t") == t), None)
-                    history = {k: f.get(k, []) for k in ("years", "revenue", "ni", "ebit", "eps", "shares", "ocf", "capex", "da", "delta_wc", "total_assets", "current_assets", "current_liabilities", "total_liabilities", "long_debt", "short_debt", "cash", "retained_earnings", "ppe_net", "equity", "gross_profit")}
+                    history = {k: value.series(f.get(k)) for k in ("years", "revenue", "ni", "ebit", "eps", "shares", "ocf", "capex", "da", "delta_wc", "total_assets", "current_assets", "current_liabilities", "total_liabilities", "long_debt", "short_debt", "cash", "retained_earnings", "ppe_net", "equity", "gross_profit")}
                     f.update({k: latest(k) for k in ("revenue", "ni", "ebit", "eps", "ocf", "capex", "da", "delta_wc", "tax_expense", "pretax_income", "total_assets", "current_assets", "current_liabilities", "total_liabilities", "long_debt", "short_debt", "cash", "retained_earnings", "ppe_net", "equity", "gross_profit")})
                     shares = f.get("shares_out") or latest("shares")
                     cf = value.cash_flow_analysis(f)

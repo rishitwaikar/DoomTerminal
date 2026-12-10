@@ -16,6 +16,18 @@ def _get(data, key, positive=False):
     return value if _num(value, positive) else None
 
 
+def series(value):
+    """The one place a fundamentals field becomes a list: lists stay, a finite scalar is a one-point series, anything else is missing."""
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value] if _num(value) else []
+
+
+def latest(value):
+    """Newest usable point of a field that may be a list, a lone number or missing."""
+    return next((v for v in reversed(series(value)) if _num(v)), None)
+
+
 def _divide(a, b):
     return a / b if _num(a) and _num(b, True) else None
 
