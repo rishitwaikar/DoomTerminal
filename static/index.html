@@ -173,6 +173,17 @@ window.addEventListener("error", function (e) {
       <div class="form" style="margin-top:8px"><button class="btn primary" id="valGo">Analyse</button> <button class="btn" id="valSample">Sample portfolio</button>
         <button class="btn" id="valBacktest" title="Opens DoomBot and backtests this list as an equal-money basket, against the full scorecard">Backtest on DoomBot</button> <span class="muted" id="valMsg"></span></div>
     </div>
+    <div id="valUS" hidden>
+      <div class="card"><h3>Ticker lookup <span class="muted">· cash flow, value metrics and intrinsic value for one US stock</span></h3>
+        <form class="form" id="vlForm"><label>Ticker<input type="text" id="vlTicker" autocomplete="off" style="width:120px;text-transform:uppercase" placeholder="AAPL"></label> <button class="btn primary" type="submit">Look up</button> <span class="muted" id="vlMsg"></span></form>
+      </div>
+      <div id="vlOut"></div>
+      <div class="card"><h3>Screening <span class="muted">· preset value screens over the stocks the scan found</span></h3>
+        <div class="form"><label>Preset<select id="vsPreset"><option value="S1">S1 · Graham defensive</option><option value="S2">S2 · Magic formula</option><option value="S3">S3 · Net-net</option><option value="S4">S4 · Lynch growth at a fair price</option><option value="S5">S5 · Piotroski cheap</option><option value="S6">S6 · Quality compounders</option></select></label>
+          <label class="chk"><input type="checkbox" id="vsSafe" checked> Altman Z safety filter</label> <button class="btn primary" id="vsGo">Run screen</button> <span class="muted" id="vsMsg"></span></div>
+        <div id="vsOut"></div>
+      </div>
+    </div>
     <div id="valOut"></div>
   </section>
 

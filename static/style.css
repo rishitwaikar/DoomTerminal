@@ -335,3 +335,9 @@ label.chk{display:inline-flex !important;flex-direction:row !important;align-ite
 .bond-find .it b{white-space:normal}
 @media (max-width:900px){#ycStats{grid-template-columns:1fr 1fr}}
 .regime{padding:6px 9px;font-size:13px;line-height:1;cursor:default}   /* just the arrow (the regime in words is its tooltip) */
+
+/* Value tab, US sections (ticker lookup, metrics, intrinsic value, screening) */
+#tab-value .vl-card{margin-top:12px}
+#tab-value .mstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+#tab-value .vl-dcf{align-items:flex-end;gap:10px;flex-wrap:wrap}
+#tab-value #vsOut a.vl-open{color:var(--accent,var(--good));text-decoration:underline}
