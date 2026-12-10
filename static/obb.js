@@ -11,12 +11,16 @@ const out = () => $("#obbOut");
 async function show() {
   if (CAT && !CAT.loading) return;
   clearTimeout(TIMER);
-  CAT = await api("/api/obb/catalog").catch(e => ({error: String(e)}));
+  CAT = await api("/api/obb/catalog").catch(e => ({error: String(e)})) || {error: "OpenBB sent no list of commands."};
   if (CAT.off) return void (out().innerHTML = `<div class="card"><h3>OpenBB data</h3><p>This tab runs on OpenBB, which is switched off. Choose <b>OpenBB</b> under Settings → Data source and press Save; <code>python3 run.py</code> has already installed it.</p>
     <p class="hint" style="max-width:none">With it on, this tab reaches about twenty public sources without any key: the SEC, Cboe, the CFTC, the US Treasury, the Federal Reserve banks, the ECB, the IMF, the OECD, FINRA, Deribit, TMX, Fama-French, USDA, JODI and more.</p></div>`);
   if (CAT.error) return void (out().innerHTML = `<div class="card"><h3>OpenBB data</h3><p class="neg">${esc(CAT.error)}</p></div>`);
   if (CAT.loading) { out().innerHTML = `<div class="card"><h3>OpenBB data</h3><p class="muted">Reading the list of commands from OpenBB… (about half a minute, once per start)</p></div>`;
     return void (TIMER = setTimeout(() => $("#tab-obb").classList.contains("active") && show(), 3000)); }
+  CAT.groups = (Array.isArray(CAT.groups) ? CAT.groups : []).filter(g => g && g.id != null).map(g => Object.assign({}, g, {commands: Array.isArray(g.commands) ? g.commands : []}));
+  CAT.featured = (Array.isArray(CAT.featured) ? CAT.featured : []).filter(f => f && f.path);
+  if (!CAT.groups.length) return void (out().innerHTML = `<div class="card"><h3>OpenBB data</h3><p class="neg">OpenBB sent no commands to list.</p></div>`);
+  if (!Number.isFinite(CAT.total)) CAT.total = CAT.groups.reduce((n, g) => n + g.commands.length, 0);
   draw();
 }
 function draw() {
@@ -42,10 +46,11 @@ function fill(keep) {
 async function pick(path, preset, go) {
   if (!path) return;
   const d = await api("/api/obb/describe?path=" + encodeURIComponent(path)).catch(e => ({error: String(e)}));
-  if (d.error) return toast(d.error, 5000);
+  if (!d || d.error) return toast(d?.error || "OpenBB sent no description for this command.", 5000);
+  d.params = (Array.isArray(d.params) ? d.params : []).filter(p => p && p.name).map(p => Object.assign({}, p, {choices: Array.isArray(p.choices) ? p.choices : []}));
   CUR = d;
-  const g = CAT.groups.find(x => x.id === path.split(".")[0]);
-  if (preset || !$("#obbFilter").value) { $("#obbGroup").value = g.id; $("#obbFilter").value = ""; fill(true); }      // a filtered list stays as it is
+  const g = CAT.groups.find(x => x.id === path.split(".")[0]) || {};
+  if (g.id != null && (preset || !$("#obbFilter").value)) { $("#obbGroup").value = g.id; $("#obbFilter").value = ""; fill(true); }      // a filtered list stays as it is
   $("#obbCmd").value = path;
   const val = p => (preset && p.name in preset) ? preset[p.name] : "";
   $("#obbForm").innerHTML = `<p style="margin:10px 0 6px;max-width:none"><b>${esc(path)}</b> <span class="muted">· ${esc(d.summary)}</span>${g.locked ? ` <span class="tag r">needs ${esc(g.locked)}</span>` : ""}</p>
@@ -64,8 +69,9 @@ async function run() {
   $("#obbMsg").textContent = "Asking the source…"; $("#obbRun").disabled = true;
   const r = await api("/api/obb/run", {path: CUR.path, params}).catch(e => ({error: String(e)}));
   $("#obbRun").disabled = false; $("#obbMsg").textContent = "";
-  if (r.error) return void ($("#obbRes").innerHTML = `<div class="card"><h3>${esc(CUR.path)}</h3><p class="neg" style="white-space:pre-wrap;max-width:none">${esc(r.error)}</p></div>`);
-  RES = r; result();
+  if (!r || r.error) return void ($("#obbRes").innerHTML = `<div class="card"><h3>${esc(CUR.path)}</h3><p class="neg" style="white-space:pre-wrap;max-width:none">${esc(r?.error || "The source sent no answer.")}</p></div>`);
+  RES = Object.assign({}, r, {columns: r.columns || [], rows: r.rows || [], args: r.args || {}}); if (!Number.isFinite(RES.total)) RES.total = RES.rows.length;
+  result();
 }
 const isDate = v => typeof v === "string" && /^\d{4}-\d\d-\d\d/.test(v);
 function result() {

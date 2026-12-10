@@ -10,9 +10,9 @@ async function load() {
   const t = $("#volTicker").value.trim().toUpperCase();
   if (!t) return;
   $("#volMsg").textContent = "Reading the option chains… (one request per expiry)"; $("#volGo").disabled = true;
-  const r = await api("/api/options?t=" + encodeURIComponent(t)).catch(e => ({error: String(e)}));
+  const r = await api("/api/options?t=" + encodeURIComponent(t)).catch(e => ({error: String(e)})) || {error: "No option quotes came back."};
   $("#volGo").disabled = false; $("#volMsg").textContent = "";
-  const exps = (r.exps || []).filter(e => e.rows.some(x => x.iv));
+  const exps = (Array.isArray(r.exps) ? r.exps : []).filter(e => e && Array.isArray(e.rows) && Number.isFinite(e.dte) && e.rows.some(x => x.iv));
   if (r.error || !exps.length) return void ($("#volOut").innerHTML = `<div class="card"><p class="neg" style="max-width:none">${esc(r.error || (r.notes || []).join(" ") || "No option quotes came back.")}</p></div>`);
   try { localStorage.setItem("ss2_vol_t", t); } catch {}
   const pts = exps.flatMap(e => e.rows.filter(x => x.iv).map(x => [x.k, e.dte, x.iv]));
@@ -30,10 +30,10 @@ async function load() {
 }
 /* The map: every liquid symbol as a tile, coloured by how much it has moved lately (20-bar realised volatility), by sector. */
 async function loadMap() {
-  const r = await api("/api/volmap").catch(() => ({rows: []})), rows = r.rows;
+  const r = await api("/api/volmap").catch(() => null) || {}, rows = (Array.isArray(r.rows) ? r.rows : []).filter(x => x && x.t != null);
   if (rows.length < 3) return void ($("#volMap").innerHTML = `<div class="card muted">The volatility map needs a scan first.</div>`);
   const sorted = rows.map(x => x.rv20).sort((a, b) => a - b), rank = v => sorted.findIndex(x => x >= v) / (sorted.length - 1), med = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
-  const by = {}; rows.forEach(x => (by[x.sector] ||= []).push(x));
+  const by = {}; rows.forEach(x => (by[x.sector || "Other"] ||= []).push(x));
   const sectors = Object.entries(by).map(([s, l]) => ({s, l: l.sort((a, b) => b.rv20 - a.rv20), m: med(l.map(x => x.rv20))})).sort((a, b) => b.m - a.m);
   const both = rows.filter(x => x.rv60), rising = both.filter(x => x.rv20 > x.rv60).length;
   const tile = x => `<span class="vt" data-t="${esc(x.t)}" title="${esc(x.name || x.t)}&#10;20 bars: ${num(x.rv20, 1)}% a year${x.rv60 ? `&#10;60 bars: ${num(x.rv60, 1)}%` : ""}${x.chg == null ? "" : `&#10;today: ${x.chg > 0 ? "+" : ""}${num(x.chg, 1)}%`}" style="background:hsl(${140 - 140 * rank(x.rv20)} 55% 30%)">${esc(x.t.replace(/\.(L|NS)$|=X$|USDT$/, ""))}<small>${num(x.rv20, 0)}</small></span>`;

@@ -14,16 +14,16 @@ async function load(tickers) {
   $("#valMsg").textContent = "Loading fundamentals…";
   const r = await api("/api/value", {tickers}).catch(e => ({error: String(e)}));
   $("#valMsg").textContent = "";
-  if (r.error) { $("#valMsg").innerHTML = `<span class="neg">${esc(r.error)}</span>`; return; }
+  if (!r || r.error || !Array.isArray(r.rows) || !r.median || !Array.isArray(r.checks)) { $("#valMsg").innerHTML = `<span class="neg">${esc(r?.error || "Fundamentals came back in an unexpected shape.")}</span>`; return; }
   if (!tickers.length) $("#valTickers").value = r.rows.map(x => x.t).join(", ");
-  const m = r.median, sample = !tickers.length || tickers.join() === r.sample.join();
+  const m = r.median, sample = !tickers.length || tickers.join() === (r.sample || []).join();
   $("#valOut").innerHTML = `<div class="card"><h3>${sample ? "Sample value portfolio" : "Your value portfolio"} <span class="muted">· ${r.rows.length} stocks · medians below</span></h3>
     ${sample ? `<p class="hint" style="max-width:none"><b>An example, not a recommendation.</b> These are large, long-listed companies picked so the tab has something to show. Replace them with your own list above.</p>` : ""}
     <div class="mstats">${stat("P/E", n1(m.pe), "price ÷ yearly earnings")}${stat("Price / book", n1(m.pb), "price ÷ net assets")}${stat("EV / EBITDA", n1(m.ev_ebitda), "whole company ÷ operating profit")}${stat("Dividend yield", n1(m.div_yield, "%"), "a year")}${stat("Free-cash-flow yield", n1(m.fcf_yield, "%"), "cash left after investment ÷ value")}${stat("Checks passed", n1(m.passed), `of ${r.checks.length}, median`)}</div>
     <div class="tablewrap" style="max-height:640px;margin-top:12px"><table class="grid"><thead><tr><th class="l">Stock</th><th>Price</th><th>12M</th><th>P/E</th><th title="On next year's expected earnings">Fwd P/E</th><th>P/B</th><th>EV/EBITDA</th><th>Div yield</th><th>FCF yield</th><th>Debt/equity</th><th>Margin</th><th>ROE</th><th title="${esc(r.checks.join(" · "))}">Checks</th></tr></thead><tbody>
-    ${r.rows.map(x => `<tr title="${esc(x.missing ? "No fundamentals came back for this symbol" : x.why.join(" · ") || "No check passed")}"><td class="l"><span class="tk">${esc(x.t)}</span> <span class="nm">${esc(x.name)}</span></td><td>${x.price == null ? "–" : num(x.price, 2)}</td><td>${x.y1 == null ? "–" : pct(x.y1, 0)}</td>
+    ${r.rows.map(x => `<tr title="${esc(x.missing ? "No fundamentals came back for this symbol" : (x.why || []).join(" · ") || "No check passed")}"><td class="l"><span class="tk">${esc(x.t)}</span> <span class="nm">${esc(x.name)}</span></td><td>${x.price == null ? "–" : num(x.price, 2)}</td><td>${x.y1 == null ? "–" : pct(x.y1, 0)}</td>
       <td>${n1(x.pe)}</td><td>${n1(x.fpe)}</td><td>${n1(x.pb)}</td><td>${n1(x.ev_ebitda)}</td><td>${n1(x.div_yield, "%")}</td><td>${n1(x.fcf_yield, "%")}</td><td>${x.de == null ? "–" : num(x.de, 0) + "%"}</td><td>${n1(x.margin, "%")}</td><td>${n1(x.roe, "%")}</td>
-      <td>${x.known ? `<span class="tag ${x.passed >= 4 ? "g" : x.passed <= 1 ? "r" : ""}">${x.passed} / ${x.known}</span>` : "–"}</td></tr>`).join("")}</tbody></table></div>
+      <td>${x.known ? `<span class="tag ${x.passed >= 4 ? "g" : x.passed <= 1 ? "r" : ""}">${n1(x.passed)} / ${x.known}</span>` : "–"}</td></tr>`).join("")}</tbody></table></div>
     <p class="hint" style="max-width:none">The checks: ${r.checks.map(esc).join(" · ")}. Hover a row to see which ones it passed; change the thresholds in <code>scanner/value.py</code>. A cheap stock can stay cheap or be cheap for a reason: these numbers are a first filter, not advice. Fundamentals are Yahoo's, cached for three days; a blank means Yahoo has no figure.${r.sec && r.sec.length ? ` For ${r.sec.length} of these stocks, P/E, P/B, margin and free-cash-flow yield are instead worked out from the company's own SEC filings (through edgartools) at the latest scan price.` : ""}${r.sec_error ? ` <span class="neg">SEC filings failed for some: ${esc(r.sec_error)}</span>` : ""}</p></div>`;
 }
 // ---- US-only sections: every figure below comes from /api/value/analyze and /api/value/screen ----
@@ -39,7 +39,7 @@ function cashFlowCard(d) {
   const a = d.cash_flow?.annual || {}, c = d.cash_flow?.latest || {}, oe = d.cash_flow?.owner_earnings;
   const yrs = a.years || [], at = (k, i) => (a[k] || [])[i];
   const rows = yrs.map((y, i) => { const ocf = at("ocf", i), cx = at("capex", i), rev = at("revenue", i), ni = at("ni", i), fcf = ocf != null && cx != null ? ocf - cx : null;
-    return `<tr><td class="l">${esc(y)}</td><td>${money(ocf)}</td><td>${money(cx)}</td><td>${money(fcf)}</td><td>${fcf != null && rev ? num(fcf / rev * 100, 1) + "%" : "–"}</td><td>${fcf != null && ni ? num(fcf / ni, 2) + "×" : "–"}</td></tr>`; }).join("");
+    return `<tr><td class="l">${typeof y === "number" && !isFinite(y) ? "–" : esc(y)}</td><td>${money(ocf)}</td><td>${money(cx)}</td><td>${money(fcf)}</td><td>${fcf != null && rev ? num(fcf / rev * 100, 1) + "%" : "–"}</td><td>${fcf != null && ni ? num(fcf / ni, 2) + "×" : "–"}</td></tr>`; }).join("");
   return `<div class="card vl-card"><h3>Cash-flow analysis <span class="muted">· ${esc(d.source || "")}</span></h3>
     <div class="mstats">${stat("Free cash flow", money(c.fcf), "operating cash flow − capex")}${stat("FCF margin", d1(c.fcf_margin, "%"), "FCF ÷ revenue")}${stat("Cash conversion", c.fcf_conversion == null ? "–" : num(c.fcf_conversion, 0) + "%", "FCF ÷ net income")}${stat("FCF yield", d1(c.fcf_yield, "%"), "FCF ÷ market cap")}${stat("OCF growth / yr", frac(d.cash_flow?.ocf_cagr), "multi-year")}${stat("FCF growth / yr", frac(d.cash_flow?.fcf_cagr), "multi-year")}${stat("Owner earnings", money(oe?.owner_earnings), "Buffett, total capex")}</div>
     ${rows ? `<div class="tablewrap" style="margin-top:12px"><table class="grid"><thead><tr><th class="l">Year</th><th>Operating cash flow</th><th>Capex</th><th>Free cash flow</th><th>FCF margin</th><th>FCF ÷ net income</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="hint">No multi-year cash-flow statements came back.</p>`}</div>`;
@@ -62,7 +62,7 @@ async function lookup(t) {
   $("#vlTicker").value = t; $("#vlMsg").textContent = "Loading…";
   const d = await api("/api/value/analyze", {ticker: t, ...asm(), assumptions: asm()}).catch(e => ({error: String(e)}));
   $("#vlMsg").textContent = "";
-  if (d.error) { $("#vlOut").innerHTML = `<div class="card"><span class="neg">${esc(d.error)}</span></div>`; return; }
+  if (!d || d.error) { $("#vlOut").innerHTML = `<div class="card"><span class="neg">${esc(d?.error || "No analysis came back.")}</span></div>`; return; }
   $("#vlOut").innerHTML = `<div class="card vl-card"><h3><span class="tk">${esc(d.ticker)}</span> ${esc(d.name || "")}</h3></div>` + cashFlowCard(d) + metricsCard(d) + intrinsicCard(d);
   $("#vlRecalc").onclick = () => { DCF = {growth: $("#vlGrowth").value, discount: $("#vlDisc").value, terminal: $("#vlTerm").value}; lookup(t); };
   if (d.assumptions == null && (DCF.growth !== "" || DCF.discount !== "9" || DCF.terminal !== "2.5")) $("#vlDcfMsg").innerHTML = `<span class="neg">The server did not echo the assumptions, so the DCF may still use its defaults.</span>`;
@@ -71,8 +71,8 @@ async function runScreen() {
   const preset = $("#vsPreset").value; $("#vsMsg").textContent = "Screening… (one fundamentals request per stock the first time)"; $("#vsOut").innerHTML = "";
   const r = await api("/api/value/screen", {preset, safety_filter: $("#vsSafe").checked}).catch(e => ({error: String(e)}));
   $("#vsMsg").textContent = "";
-  if (r.error) { $("#vsOut").innerHTML = `<span class="neg">${esc(r.error)}</span>`; return; }
-  $("#vsOut").innerHTML = `<p class="hint" style="max-width:none">${esc(r.preset)}: ${r.count} of ${r.universe_count} stocks passed${r.safety_filter ? " (Altman Z safety filter on)" : ""}.</p>` + (r.rows.length ? `<div class="tablewrap" style="max-height:480px"><table class="grid"><thead><tr><th class="l">Stock</th><th>Price</th><th>Market cap</th><th>ROIC</th><th>Earnings yield</th><th>PEG</th><th>Altman Z</th></tr></thead><tbody>${r.rows.map(x => { const f = x.fundamentals || {};
+  if (!r || r.error || !Array.isArray(r.rows)) { $("#vsOut").innerHTML = `<span class="neg">${esc(r?.error || "No screen result came back.")}</span>`; return; }
+  $("#vsOut").innerHTML = `<p class="hint" style="max-width:none">${esc(r.preset)}: ${n1(r.count)} of ${n1(r.universe_count)} stocks passed${r.safety_filter ? " (Altman Z safety filter on)" : ""}.</p>` + (r.rows.length ? `<div class="tablewrap" style="max-height:480px"><table class="grid"><thead><tr><th class="l">Stock</th><th>Price</th><th>Market cap</th><th>ROIC</th><th>Earnings yield</th><th>PEG</th><th>Altman Z</th></tr></thead><tbody>${r.rows.map(x => { const f = x.fundamentals || {};
     return `<tr><td class="l"><a href="#" class="vl-open tk" data-t="${esc(x.ticker)}">${esc(x.ticker)}</a></td><td>${usd(f.price)}</td><td>${money(f.mcap)}</td><td>${frac(f.roic)}</td><td>${frac(f.earnings_yield)}</td><td>${d1(f.peg, "", 2)}</td><td>${d1(f.altman_z, "", 2)}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="hint">No stock passed.</p>`);
   $$("#vsOut .vl-open").forEach(a => a.onclick = e => { e.preventDefault(); $("#valUS").scrollIntoView(); lookup(a.dataset.t); });
 }

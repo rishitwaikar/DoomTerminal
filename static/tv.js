@@ -7,7 +7,7 @@ if (!(MKT.tabs || []).includes("tv")) return;
 let LINK = null; const HIST = [];
 
 async function show() {
-  const t = await api("/api/television").catch(() => ({}));
+  const t = await api("/api/television").catch(() => ({})) || {};
   const off = $("#tvOff"), frame = $("#tvFrame");
   off.hidden = !!t.healthy; $("#tvWrap").hidden = !t.healthy;
   if (!t.healthy) {
@@ -16,7 +16,7 @@ async function show() {
       : `<p>Television is not installed. It needs <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> 22.12 or newer; then <code>python3 run.py</code> installs it into this folder (nothing system-wide).</p>`)
       + `<p class="hint" style="max-width:none"><a href="https://github.com/telepath-computer/television" target="_blank" rel="noopener">Television</a> is open source (MIT) by Telepath. DoomTerminal shows its interface here, starts and stops its server from Settings → Television, and keeps its data in <code>data/television/</code>.</p>`;
     if ($("#tvStart")) $("#tvStart").onclick = async e => { e.target.disabled = true; $("#tvStartMsg").textContent = "Starting… (up to 15 seconds)";
-      const r = await api("/api/television", {what: "start"}).catch(x => ({error: String(x)}));
+      const r = await api("/api/television", {what: "start"}).catch(x => ({error: String(x)})) || {error: "Television sent no answer."};
       if (r.error) { $("#tvStartMsg").innerHTML = `<span class="neg">${esc(r.error)}</span>`; e.target.disabled = false; } else show(); };
     return;
   }
@@ -26,7 +26,7 @@ function say(who, text, cls = "") { const log = $("#tvLog"); log.hidden = false;
 async function ask() {
   const q = $("#tvQ").value.trim(); if (!q) return;
   $("#tvQ").value = ""; $("#tvAsk").disabled = true; say("You", q);
-  const r = await api("/api/notes/ask", {q, history: HIST.slice(-8), notes: $("#tvNotes").checked, scanner: $("#tvScan").checked, web: $("#tvWeb").checked}).catch(e => ({error: String(e)}));
+  const r = await api("/api/notes/ask", {q, history: HIST.slice(-8), notes: $("#tvNotes").checked, scanner: $("#tvScan").checked, web: $("#tvWeb").checked}).catch(e => ({error: String(e)})) || {error: "The assistant sent no answer."};
   $("#tvAsk").disabled = false;
   if (r.error) return say("Assistant", r.error, "neg");
   HIST.push({role: "user", text: q}, {role: "assistant", text: r.answer});

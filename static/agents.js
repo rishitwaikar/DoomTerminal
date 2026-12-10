@@ -48,7 +48,7 @@ function render(r) {
 async function decide(what) {          // the only place the confirm endpoint is called
   if (!RUN) return;
   $("#agConfirm").disabled = $("#agCancel").disabled = true;
-  const r = await api("/api/agents/" + what, {id: RUN}).catch(e => ({error: String(e)}));
+  const r = await api("/api/agents/" + what, {id: RUN}).catch(e => ({error: String(e)})) || {error: "The app sent no answer."};
   if (!r.stages) { $("#agMsg").innerHTML = `<span class="neg">${esc(r.error)}</span>`; await poll(); return; }
   render(r);
 }
@@ -57,7 +57,7 @@ function stop() { clearTimeout(TIMER); TIMER = null; }
 async function poll() {
   stop();
   if (!RUN || !$("#tab-agents").classList.contains("active")) return;          // stop polling when the tab is left
-  const r = await api("/api/agents/state?id=" + encodeURIComponent(RUN)).catch(e => ({error: String(e)}));
+  const r = await api("/api/agents/state?id=" + encodeURIComponent(RUN)).catch(e => ({error: String(e)})) || {error: "The app sent no answer."};
   if (!r.stages) { $("#agMsg").innerHTML = `<span class="neg">${esc(r.error)}</span>`; return; }          // a failed run carries .error and stages: render it
   render(r);
   if (!END.includes(r.status) && r.status !== "awaiting_confirmation") TIMER = setTimeout(poll, 1500);          // the run ended or waits for the person
@@ -65,7 +65,7 @@ async function poll() {
 
 $("#agStart").onclick = async () => {
   stop(); $("#agMsg").textContent = "Starting…"; $("#agStart").disabled = true;
-  const r = await api("/api/agents/start", {market: $("#agMarket").value, goal: $("#agGoal").value, kind: "xsmom"}).catch(e => ({error: String(e)}));
+  const r = await api("/api/agents/start", {market: $("#agMarket").value, goal: $("#agGoal").value, kind: "xsmom"}).catch(e => ({error: String(e)})) || {error: "The app sent no answer."};
   $("#agStart").disabled = false;
   if (!r.stages) { $("#agMsg").innerHTML = `<span class="neg">${esc(r.error)}</span>`; return; }
   $("#agMsg").textContent = ""; RUN = r.id; render(r); poll();

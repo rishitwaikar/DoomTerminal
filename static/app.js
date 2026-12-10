@@ -217,7 +217,7 @@ $("#btnTvLive").onclick = () => sendTv("live", $("#tvMsg"));
 $("#btnTvScreen").onclick = () => sendTv("screen", $("#tvMsg"));
 $("#btnTvClear").onclick = async () => { const r = await api("/api/television", {what: "clear"}).catch(e => ({error: String(e)})); $("#tvMsg").innerHTML = r.error ? `<span class="neg">${esc(r.error)}</span>` : `Removed ${r.removed} artifact${r.removed === 1 ? "" : "s"} from the channel.`; };
 async function tvState() {                             // the Screens button only appears while Television is running
-  const t = await api("/api/television").catch(() => ({}));
+  const t = await api("/api/television").catch(() => ({})) || {};
   $("#btnTv").hidden = !t.healthy;
   $("#tvState").textContent = t.healthy ? "· running" + (t.ours ? "" : " (not started by DoomTerminal)") : t.installed ? "· installed, not running" + (t.error ? " (" + t.error + ")" : "") : "· not installed: needs Node.js 22.12+, then python3 run.py";
   $("#btnTvLive").disabled = $("#btnTvScreen").disabled = $("#btnTvClear").disabled = !t.healthy;
@@ -626,14 +626,14 @@ function renderResearch() {
 let CR = null;
 async function loadCredit() {
   if (CR) return;
-  try { CR = await api("/api/credit"); } catch (e) { $("#crMsg").textContent = "Failed: " + e; return; }
+  try { CR = await api("/api/credit"); if (!CR) throw new Error("no answer from the app"); } catch (e) { CR = null; $("#crMsg").textContent = "Failed: " + e; return; }
   $("#crDemo").innerHTML = CR.demo ? `<b>Example data.</b> The two gauges below show made-up readings so you can see the layout. ${CR.error ? `OpenBB could not load the real ones (${esc(CR.error)}). They need a free FRED API key: paste it in Settings → Data source.` : "Set Settings → Data source to OpenBB for real ones."} The ticker lookup above is real (Yahoo).`
     : `Gauges: ${esc(CR.source || "")}. The ticker lookup above uses Yahoo.`;
   $("#crDemo").classList.toggle("neg", !!CR.demo);
   $("#crGauges").innerHTML = (CR.gauges || []).map(g => `<div class="card"><div class="muted">${esc(g.name)} · ${esc(g.what)}</div>
     <div class="big">${g.value == null ? "–" : num(g.value, 2) + (g.unit === "%" ? "%" : " pts")} ${g.label ? `<span class="tag ${/Cheap/.test(g.label) ? "g" : /Rich/.test(g.label) ? "r" : "w"}">${esc(g.label)}</span>` : ""}</div>
-    <div class="muted">${g.pct == null ? "" : `Higher than ${g.pct}% of days since ${esc(g.since)} · `}as of ${esc(g.asof || "–")}</div>
-    ${g.pct == null ? "" : `<div class="bar" style="margin:8px 0"><span style="width:${g.pct}%"></span></div>`}
+    <div class="muted">${!Number.isFinite(g.pct) ? "" : `Higher than ${g.pct}% of days since ${esc(g.since)} · `}as of ${esc(g.asof || "–")}</div>
+    ${!Number.isFinite(g.pct) ? "" : `<div class="bar" style="margin:8px 0"><span style="width:${g.pct}%"></span></div>`}
     ${g.note ? `<div>${esc(g.note)}</div>` : ""}
     <div class="kv" style="margin-top:8px">${(g.extra || []).map(x => `<span>${esc(x.name)}</span><span>${num(x.value, 2)}${x.pct != null ? ` <span class="muted">(${x.pct}th percentile)</span>` : ""}</span>`).join("")}</div></div>`).join("");
 }
@@ -656,7 +656,10 @@ $("#crForm").onsubmit = e => { e.preventDefault(); crLookup(); };
 
 // ------------------------------------------------------------------ portfolio: positions typed in, beta-weighted delta, hedges
 let PF = null, PFE = null;
-async function loadPortfolio() { if (!PF) pfShow(await api("/api/portfolio")); }
+async function loadPortfolio() { if (PF) return;
+  const d = await api("/api/portfolio").catch(() => null);
+  if (!d) { $("#pfMsg").textContent = "Couldn't load the portfolio: no answer from the app."; return; }
+  pfShow(d); }
 const bq = v => MKT.stocks || Math.abs(v) >= 100 ? 0 : 4;          // decimals for a quantity of the benchmark (0.3712 BTC)
 function pfShow(d) {
   PF = d;
@@ -691,7 +694,7 @@ function pfEdit() {
     else el.onchange = () => { PFE[i][f] = el.value; if (f === "kind") pfEdit(); }; });
 }
 $("#pfAdd").onclick = () => { PFE = PFE || []; PFE.push({und: "", kind: "stock", side: "long", qty: US ? 100 : 1, avg: "", opened: "", strike: "", exp: ""}); pfEdit(); };
-$("#pfSave").onclick = async () => { $("#pfMsg").textContent = "Calculating…"; const d = await api("/api/portfolio", {positions: PFE || []}); PFE = null; pfShow(d); toast("Portfolio saved"); };
+$("#pfSave").onclick = async () => { $("#pfMsg").textContent = "Calculating…"; const d = await api("/api/portfolio", {positions: PFE || []}).catch(() => null); if (!d) { $("#pfMsg").textContent = "Couldn't save the portfolio: no answer from the app."; return; } PFE = null; pfShow(d); toast("Portfolio saved"); };
 
 // ------------------------------------------------------------------ events calendar
 // ------------------------------------------------------------------ events calendar
@@ -754,7 +757,7 @@ async function loadCalendar(refresh = false) {
     if (!Array.isArray(d.events)) throw new Error(d.error || "restart app.py to load the calendar");
     CALDATA = d;
   } catch (e) { $("#calInfo").textContent = "could not load: " + (e.message || e); return; }
-  $("#calInfo").textContent = `official dates checked ${CALDATA.verified}` + (CALDATA.error ? ` · earnings: ${CALDATA.error}` : "");
+  $("#calInfo").textContent = "official dates checked" + (CALDATA.verified ? " " + CALDATA.verified : "") + (CALDATA.error ? ` · earnings: ${CALDATA.error}` : "");
   renderCalendar(); renderEventStrip();
 }
 
@@ -852,7 +855,7 @@ async function loadInsiders(force) {
   const days = Math.max(INSF.days, 90);
   if (!force && INS.data && INS.loadedDays >= days) return renderInsiders();
   $("#insStatus").textContent = "Loading…";
-  try { INS.data = await api(`/api/insiders?days=${days}`); INS.loadedDays = days; } catch (e) { $("#insStatus").textContent = "Couldn't load insider data: " + e; return; }
+  try { INS.data = await api(`/api/insiders?days=${days}`); if (!INS.data) throw new Error("no answer from the app"); INS.loadedDays = days; } catch (e) { $("#insStatus").textContent = "Couldn't load insider data: " + e; return; }
   renderInsiders();
   clearTimeout(INS.poll); if (INS.data.status?.loading) INS.poll = setTimeout(() => $("#tab-insiders").classList.contains("active") && loadInsiders(true), 6000);      // still fetching in the background
 }

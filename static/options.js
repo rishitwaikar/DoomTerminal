@@ -98,7 +98,9 @@ const stat = (k, v, s = "") => `<div class="stat"><div class="k">${esc(k)}</div>
 const D = {t: store.get("dash_t", "AAPL"), data: {}};
 const cur = () => D.data[D.t];
 async function fetchT(t, exps) {
-  const r = await fetch("/api/options?t=" + encodeURIComponent(t) + (exps ? "&exps=" + exps.join(",") : "")).then(r => r.json()).catch(e => ({error: String(e)}));
+  const r = await fetch("/api/options?t=" + encodeURIComponent(t) + (exps ? "&exps=" + exps.join(",") : "")).then(r => r.json()).catch(e => ({error: String(e)})) || {error: "No option chain came back."};
+  // keep only expiries and strikes that are well formed, so the designer never meets a missing row or a NaN strike
+  if (!r.error) r.exps = (Array.isArray(r.exps) ? r.exps : []).filter(e => e && e.exp != null && Number.isFinite(e.dte) && Array.isArray(e.rows)).map(e => Object.assign({}, e, {rows: e.rows.filter(x => x && Number.isFinite(x.k))})).filter(e => e.rows.length);
   if (!r.error) D.data[t] = r;
   return r;
 }
@@ -218,7 +220,7 @@ function pageDes(d) {
   if (!DES.legs) { if (DES.tpl === "custom") DES.tpl = "long_call_vert"; applyTpl(d); }
   const groups = [...new Set(Object.values(TPL).map(t => t.g))];
   el.innerHTML = `<div class="filters" style="margin-bottom:12px"><label>Start from<select id="dsTpl">${DES.tpl === "custom" ? '<option value="custom" selected>Custom position</option>' : ""}${groups.map(g => `<optgroup label="${esc(g)}">${Object.entries(TPL).filter(([, v]) => v.g === g).map(([k, v]) => `<option value="${k}"${k === DES.tpl ? " selected" : ""}>${esc(v.n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
-    <label>Expiration<select id="dsExp">${ex.map(e => `<option value="${e.exp}"${e.exp === DES.exp ? " selected" : ""}>${e.exp} (${e.dte}d)</option>`).join("")}</select></label>
+    <label>Expiration<select id="dsExp">${ex.map(e => `<option value="${esc(e.exp)}"${e.exp === DES.exp ? " selected" : ""}>${esc(e.exp)} (${e.dte}d)</option>`).join("")}</select></label>
     <button class="btn sm" id="dsStock">Add 100 shares</button><button class="btn sm" id="dsHedge" title="Add or resize a share position so the whole thing has no delta">Delta-hedge with shares</button><div class="muted itm-status">Nothing here places an order.</div></div>
     ${card("Legs", "prices start at the middle of bid and ask; type over them to test your own fill", '<div class="tablewrap"><table class="grid" id="dsLegs"></table></div>')}
     <div class="card mstats dz-stats" id="dsSum"></div>
@@ -236,7 +238,7 @@ function pageDes(d) {
       return `<tr data-i="${i}"><td class="l"><select data-f="side"><option value="1"${L.qty > 0 ? " selected" : ""}>Buy</option><option value="-1"${L.qty < 0 ? " selected" : ""}>Sell</option></select></td>
       <td><input type="number" data-f="qty" min="1" step="1" value="${Math.abs(L.qty)}" style="width:70px"></td>
       <td class="l">${L.type === "s" ? "Shares" : `<select data-f="type"><option value="c"${L.type === "c" ? " selected" : ""}>Call</option><option value="p"${L.type === "p" ? " selected" : ""}>Put</option></select>`}</td>
-      <td class="l">${e ? `<select data-f="exp">${ex.map(x => `<option value="${x.exp}"${x.exp === L.exp ? " selected" : ""}>${x.exp} (${x.dte}d)</option>`).join("")}</select>` : "–"}</td>
+      <td class="l">${e ? `<select data-f="exp">${ex.map(x => `<option value="${esc(x.exp)}"${x.exp === L.exp ? " selected" : ""}>${esc(x.exp)} (${x.dte}d)</option>`).join("")}</select>` : "–"}</td>
       <td>${e ? `<select data-f="k">${e.rows.map(r => `<option value="${r.k}"${r.k === L.k ? " selected" : ""}>${num(r.k, r.k % 1 ? 2 : 0)}${r.d ? ` · ${num(L.type === "c" ? r.d : r.d - 1, 2)}Δ` : ""}</option>`).join("")}</select>` : "–"}</td>
       <td><input type="number" data-f="price" step="0.01" min="0" value="${Number(L.price).toFixed(2)}" style="width:86px"></td>
       <td>${e ? `${num(L.bid, 2)} × ${num(L.ask, 2)}` : "–"}</td><td>${e ? num(L.iv, 1) + "%" : "–"}</td><td><button class="btn sm" data-f="rm" title="Remove this leg">✕</button></td></tr>`; }).join("") + "</tbody>";

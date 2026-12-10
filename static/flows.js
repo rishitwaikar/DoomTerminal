@@ -18,7 +18,7 @@ function layer(id) {
   const l = LAYERS[id]; if (!l) return;
   SHOWN = id;
   $("#bfLegend").innerHTML = `<h4 style="margin:10px 0 4px">${esc(l.title)} <span class="muted">· latest figures to ${esc(l.asof)}</span></h4><p class="hint" style="max-width:none;margin:0 0 6px">${esc(l.note)}</p>
-    <ul class="checks" style="margin:0;columns:2">${l.rows.map(([t, up]) => `<li><span class="${up ? "ok" : "no"}">${up ? "▲" : "▼"}</span>${esc(t)}</li>`).join("")}</ul>`;
+    <ul class="checks" style="margin:0;columns:2">${(l.rows || []).map(([t, up]) => `<li><span class="${up ? "ok" : "no"}">${up ? "▲" : "▼"}</span>${esc(t)}</li>`).join("")}</ul>`;
   $$("#bfLayerBtns [data-layer]").forEach(b => b.classList.toggle("primary", b.dataset.layer === id));
   const e = EYE[id] || [30, 0];
   look([e[0], e[1], 1.7e7, []], l.annotations);
@@ -51,26 +51,27 @@ function drawGlobe(g) {
 }
 
 function drawSeries(v) {
-  const rows = v.series.filter(s => !FILTER || (s.name + " " + s.title + " " + s.source).toLowerCase().includes(FILTER));
+  const ser = (Array.isArray(v.series) ? v.series : []).filter(Boolean).map(s => Object.assign({}, s, {name: s.name ?? "", title: s.title ?? "", source: s.source ?? ""})), feeds = Array.isArray(v.feeds) ? v.feeds : [];
+  const rows = ser.filter(s => !FILTER || (s.name + " " + s.title + " " + s.source).toLowerCase().includes(FILTER));
   $("#bfRows").innerHTML = rows.map(s => `<tr><td class="l"><b>${esc(s.title)}</b><br><span class="muted">${esc(s.name)}</span></td><td class="l">${esc(s.source)}</td>
       <td>${num(s.last, Math.abs(s.last) < 10 ? 3 : 0)}</td><td class="${s.vs30 == null ? "" : s.vs30 > 0 ? "pos" : "neg"}">${s.vs30 == null ? "–" : (s.vs30 > 0 ? "+" : "") + num(s.vs30, 1) + "%"}</td>
-      <td class="l">${esc(s.from)} to ${esc(s.to)}<br><span class="muted">${s.points.toLocaleString()} readings</span></td><td>${spark(s.spark)}</td>
-      <td>${place(s.name) ? `<button class="btn sm" data-see="${esc(s.name)}">On the globe</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">${v.series.length ? "Nothing matches." : "No series yet."}</td></tr>`;
+      <td class="l">${esc(s.from)} to ${esc(s.to)}<br><span class="muted">${num(s.points, 0)} readings</span></td><td>${spark(s.spark)}</td>
+      <td>${place(s.name) ? `<button class="btn sm" data-see="${esc(s.name)}">On the globe</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="muted">${ser.length ? "Nothing matches." : "No series yet."}</td></tr>`;
   $$("#bfRows [data-see]").forEach(b => b.onclick = () => look(place(b.dataset.see)));
   $("#bfState").innerHTML = (v.demo ? "Demo mode: the feeds are not asked. " : v.running ? "Reading the feeds now… " : v.day ? `Last logged ${esc(v.day)}. ` : "Not logged yet. ") +
-    v.feeds.map(f => `<span class="tag ${f.busy ? "" : f.error ? "r" : f.day ? "g" : ""}" title="${esc(f.busy ? f.error + ". It is asked again every half hour until it answers." : f.error || (f.day ? f.series + " series on " + f.day : "not read yet"))}">${esc(f.name)}${f.busy ? ": waiting its turn" : f.error ? ": failed" : ""}</span>`).join(" ");
-  $("#bfErr").innerHTML = v.feeds.filter(f => f.error && !f.busy).map(f => `${esc(f.name)}: ${esc(f.error)}`).join("<br>");
+    feeds.map(f => `<span class="tag ${f.busy ? "" : f.error ? "r" : f.day ? "g" : ""}" title="${esc(f.busy ? f.error + ". It is asked again every half hour until it answers." : f.error || (f.day ? f.series + " series on " + f.day : "not read yet"))}">${esc(f.name)}${f.busy ? ": waiting its turn" : f.error ? ": failed" : ""}</span>`).join(" ");
+  $("#bfErr").innerHTML = feeds.filter(f => f.error && !f.busy).map(f => `${esc(f.name)}: ${esc(f.error)}`).join("<br>");
   if (document.activeElement !== $("#bfLog")) $("#bfLog").checked = v.logging;
-  LAYERS = v.layers || {};
+  LAYERS = Object.fromEntries(Object.entries(v.layers || {}).filter(([, l]) => l && l.title));
   $("#bfLayerBtns").innerHTML = Object.entries(LAYERS).map(([id, l]) => `<button class="btn sm${id === SHOWN ? " primary" : ""}" data-layer="${esc(id)}">${esc(l.title.split(":")[0])}</button>`).join(" ") || '<span class="muted">Nothing to draw yet: press "Read the feeds now" below.</span>';
   $$("#bfLayerBtns [data-layer]").forEach(b => b.onclick = () => layer(b.dataset.layer));
-  const odd = v.series.filter(s => s.z != null && Math.abs(s.z) >= 2).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 10);
+  const odd = ser.filter(s => s.z != null && Math.abs(s.z) >= 2).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 10);
   $("#bfOdd").innerHTML = odd.map(s => `<li><span class="${s.z > 0 ? "ok" : "no"}">${s.z > 0 ? "▲" : "▼"}</span><b>${esc(s.title)}</b>: ${num(s.last, Math.abs(s.last) < 10 ? 2 : 0)} on ${esc(s.to)}, ${num(Math.abs(s.z), 1)} deviations ${s.z > 0 ? "above" : "below"} its last 90 readings</li>`).join("") || '<li><span class="unk">◆</span>Nothing is more than 2 deviations from its own recent past.</li>';
-  $("#bfNews").innerHTML = Object.entries(v.news).map(([n, q]) => `<span class="tag" style="margin:0 6px 6px 0">${esc(n)}: ${esc(q)} <a href="#" data-head="${esc(n)}" title="Show the newest articles for this search">headlines</a> <a href="#" data-del="${esc(n)}" title="Remove this search (its series stays)">×</a></span>`).join("") || '<span class="muted">No searches.</span>';
+  $("#bfNews").innerHTML = Object.entries(v.news || {}).map(([n, q]) => `<span class="tag" style="margin:0 6px 6px 0">${esc(n)}: ${esc(q)} <a href="#" data-head="${esc(n)}" title="Show the newest articles for this search">headlines</a> <a href="#" data-del="${esc(n)}" title="Remove this search (its series stays)">×</a></span>`).join("") || '<span class="muted">No searches.</span>';
   $$("#bfNews [data-head]").forEach(a => a.onclick = async e => { e.preventDefault(); $("#bfHead").innerHTML = '<p class="muted">Asking GDELT…</p>';
     const r = await api("/api/flows?headlines=" + encodeURIComponent(a.dataset.head)).catch(x => ({error: String(x)}));
-    $("#bfHead").innerHTML = r.error ? `<p class="neg">${esc(r.error)}</p>` : `<h4 style="margin:8px 0 4px">${esc(r.name)} <span class="muted">· newest first, English-language press, last 3 days</span></h4><ul class="checks" style="margin:0">${r.articles.map(x =>
-      `<li><span class="unk">◆</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="muted">· ${esc(x.domain)}${x.country ? ", " + esc(x.country) : ""} · ${esc(x.seen.slice(0, 4) + "-" + x.seen.slice(4, 6) + "-" + x.seen.slice(6))}</span></li>`).join("") || '<li class="muted">No articles in the last 3 days.</li>'}</ul>`; });
+    $("#bfHead").innerHTML = r.error ? `<p class="neg">${esc(r.error)}</p>` : `<h4 style="margin:8px 0 4px">${esc(r.name)} <span class="muted">· newest first, English-language press, last 3 days</span></h4><ul class="checks" style="margin:0">${(r.articles || []).map(x =>
+      `<li><span class="unk">◆</span><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a> <span class="muted">· ${esc(x.domain)}${x.country ? ", " + esc(x.country) : ""} · ${esc(String(x.seen || "").replace(/^(\d{4})(\d{2})/, "$1-$2-"))}</span></li>`).join("") || '<li class="muted">No articles in the last 3 days.</li>'}</ul>`; });
   $$("#bfNews [data-del]").forEach(a => a.onclick = e => { e.preventDefault(); act({what: "news_del", name: a.dataset.del}, "Search removed"); });
 }
 
@@ -78,8 +79,9 @@ async function draw() {
   clearTimeout(T);
   if (!$("#tab-bflows").classList.contains("active")) return;
   const v = await api("/api/flows").catch(() => null);
-  if (v && !v.error) { drawGlobe(v.globe); drawSeries(v); }
-  T = setTimeout(draw, v && (v.running || v.globe.starting) ? 3000 : 20000);
+  if (v && !v.error) { drawGlobe(v.globe || {}); drawSeries(v); }
+  else if (v?.error && $("#bfErr")) $("#bfErr").textContent = v.error;
+  T = setTimeout(draw, v && (v.running || v.globe?.starting) ? 3000 : 20000);
 }
 
 function show() {
