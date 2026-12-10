@@ -66,6 +66,10 @@ class Run:
         try:
             st["output"] = fn()
             st["status"] = "ok"
+        except live.StalePrices as e:   # no synchronous price update exists (the engine updates in a thread), so say what to update
+            st.update(status="blocked", error=f"Update the prices of {', '.join(e.markets)} first, then run again. {e}", output={"stale": True, "update": e.markets})
+            self.status, self.error = "needs_update", f"{name}: {st['error']}"
+            return False
         except Exception as e:  # noqa: a stage may fail for any reason; the run records it and stops
             st.update(status="failed", error=f"{type(e).__name__}: {e}")
             self.status, self.error = "failed", f"{name}: {st['error']}"

@@ -25,6 +25,9 @@ import sys
 import time
 import urllib.request
 
+import numpy as np
+import pandas as pd
+
 from . import bots, markets
 
 DIR = os.path.join(bots.ROOT, "live")
@@ -115,7 +118,24 @@ def account(c, s, prices):
     return {k + "USDT": float(v) for k, v in (n.get("positions") or {}).items()}, float(n.get("equity") or 0.0)
 
 
-def sheet(c=None, s=None):
+class StalePrices(ValueError):
+    """The latest bar is older than the limit. `markets` names what to update first."""
+    def __init__(self, msg, markets):
+        super().__init__(msg)
+        self.markets = list(markets)
+
+
+def age_days(asof, now=None, calendar=False):
+    """Whole days between the latest bar and `now`. Weekends do not count (a Friday bar is 1 day old on Monday), unless the markets trade every day.
+    shortcut: exchange holidays are not known, so a holiday still counts as a day; add a calendar when that matters."""
+    now = now if now is not None else pd.Timestamp.now()
+    a, b = pd.Timestamp(asof).normalize(), pd.Timestamp(now).normalize()
+    if b <= a:
+        return 0
+    return (b - a).days if calendar else int(np.busday_count(a.date(), b.date()))
+
+
+def sheet(c=None, s=None, now=None):
     """The order sheet: for every symbol the strategy holds or you hold, where it should be, where it is, and the order between.
     Returns {"rows", "asof", "equity", "problems"}; `problems` are the guard rails that would stop a batch right now."""
     c, s = c or config(), s or state()
@@ -145,12 +165,12 @@ def sheet(c=None, s=None):
         rows.append({"sym": sym, "coin": coin(sym), "price": px, "have": have, "want": want, "units": gap if trade and ok else 0.0, "usd": abs(gap) * px if trade and ok and px else 0.0,
                      "side": ("BUY" if gap > 0 else "SELL") if trade and ok else "", "reduce": abs(want) < abs(have) and want * have >= 0,
                      "note": "" if ok else "not a Hyperliquid perpetual: skipped"})
-    age = (time.time() - asof.timestamp()) / 86400
+    age = age_days(asof, now, calendar=set(c["markets"]) <= {"crypto"})
     if age > c["stale_days"]:
-        problems.append(f"The prices are {age:.0f} days old (latest bar {asof:%Y-%m-%d}): update them in their market first. The limit is {c['stale_days']} days.")
+        problems.append(f"The prices are {age} days old (latest bar {asof:%Y-%m-%d}): update them in their market first. The limit is {c['stale_days']} days.")
     if pn["demo"]:
         problems.append("These are demo prices for: " + ", ".join(pn["demo"]) + ". Load the real market before trading on them." if live else "Demo prices: fine for trying the paper mode, meaningless as a record.")
-    return {"rows": rows, "asof": asof.strftime("%Y-%m-%d"), "equity": round(equity, 2), "base": round(base, 2), "problems": problems, "block": bool(problems) and (live or age > c["stale_days"]),
+    return {"rows": rows, "asof": asof.strftime("%Y-%m-%d"), "equity": round(equity, 2), "base": round(base, 2), "problems": problems, "block": bool(problems) and (live or age > c["stale_days"]), "stale": age > c["stale_days"], "markets": c["markets"],
             "name": bots.KINDS[c["kind"]]["name"], "demo": pn["demo"]}
 
 
@@ -210,6 +230,8 @@ def propose():
     problems = (sh["problems"] if sh["block"] else []) + check(c, s, orders, sh["equity"])
     if problems:
         log("batch refused", reasons=problems)
+        if sh["stale"]:
+            raise StalePrices(" ".join(problems), sh["markets"])
         raise ValueError(" ".join(problems))
     if not orders:
         raise ValueError("Nothing to do: every position is within its band of the target.")
