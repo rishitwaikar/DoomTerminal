@@ -350,7 +350,8 @@ async function openDrawer(t) {
   drawChart(d.chart);
   $("#dBody").innerHTML = dailyMoves(d.chart) + fundHtml(r);
 }
-const DM_COL = document.documentElement.dataset.theme === "evil" ? ["76,175,80", "233,30,99"] : ["31,191,31", "232,32,42"];      // up, down
+const DM_COL = document.documentElement.dataset.theme === "desk" ? [cssVar("--good-mark"), cssVar("--bad-mark")].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(","))
+  : document.documentElement.dataset.theme === "evil" ? ["76,175,80", "233,30,99"] : ["31,191,31", "232,32,42"];      // up, down
 function dailyMoves(c) {            // one square per session, coloured by that day's % move
   if (!c?.c || c.c.length < 3) return "";
   const n = Math.min(126, c.c.length - 1), mv = [];
@@ -376,7 +377,8 @@ function fundHtml(r) {
 
 // ------------------------------------------------------------------ chart (canvas): candles and volume; moving averages only in the Stage Analysis view
 let CH = null;
-const MA_COL = {s50: "#5bc8e6", s100: "#e0304e", s150: "#f5a742", s200: "#e8e8e8"};
+const MA_COL = document.documentElement.dataset.theme === "desk" ? {s50: cssVar("--ma-50"), s100: cssVar("--ma-100"), s150: cssVar("--ma-150"), s200: cssVar("--ma-200")}
+  : {s50: "#5bc8e6", s100: "#e0304e", s150: "#f5a742", s200: "#e8e8e8"};
 function drawChart(d) {
   const cv = $("#chart");
   if (!d || !d.c) { cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); $("#chartLegend").innerHTML = ""; CH = null; return; }

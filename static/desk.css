@@ -1,0 +1,109 @@
+/* Desk theme (Settings > Theme): flat dark workstation, left rail, docked drawer, Geist. Loaded INSTEAD of evilcharts/doomterminal
+   by the head script in index.html; everything is scoped to [data-theme="desk"]. Spec: docs/suggestions/ui.md, "New UI theme specification". */
+@font-face { font-family:"Geist"; src:url("/static/fonts/Geist-Variable.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"Geist Mono"; src:url("/static/fonts/GeistMono-Variable.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+
+:root[data-theme="desk"]:root:root {
+  --page:#0c0e12; --surface:#14171d; --surface-2:#1c2029; --line:#262b35; --line-2:#353c48;
+  --ink:#e7eaf0; --ink-2:#a9b0bd; --muted:#7b8494;
+  --accent:#6ea8fe; --accent-ink:#0c0e12; --accent-soft:rgba(110,168,254,.13);
+  --good:#4ade80; --good-mark:#22c55e; --good-soft:rgba(74,222,128,.13);
+  --bad:#f87171; --bad-mark:#ef4444; --bad-soft:rgba(248,113,113,.13);
+  --warn:#fbbf24; --warn-soft:rgba(251,191,36,.13);
+  --s1:#6ea8fe; --s2:#fb923c; --s3:#4ade80; --s4:#fbbf24; --s5:#2dd4bf; --s6:#f472b6; --s7:#c084fc;
+  --ma-50:var(--s1); --ma-100:var(--s2); --ma-150:var(--s4); --ma-200:var(--s7);   /* read by app.js (MA_COL) for the drawer chart */
+  --shadow:none; --rail:220px;
+  color-scheme:dark;
+}
+[data-theme="desk"] html, html[data-theme="desk"], [data-theme="desk"] body {
+  background:var(--page) !important; color:var(--ink);
+  font:400 13px/1.5 "Geist", ui-sans-serif, -apple-system, "Segoe UI", sans-serif !important; font-variant-numeric:tabular-nums;
+}
+[data-theme="desk"] button, [data-theme="desk"] input, [data-theme="desk"] select, [data-theme="desk"] textarea { font-family:inherit !important; }
+[data-theme="desk"] code, [data-theme="desk"] .mono { font-family:"Geist Mono", ui-monospace, Menlo, monospace; background:var(--surface-2); }
+[data-theme="desk"] h1 { font-size:14px; font-weight:600; }
+[data-theme="desk"] h2, [data-theme="desk"] h3 { font-size:14px; font-weight:600; letter-spacing:0; }
+[data-theme="desk"] .hint { font-size:12px; color:var(--ink-2); }
+[data-theme="desk"] .muted { color:var(--muted); }
+
+/* flat: no radius, no shadow anywhere */
+[data-theme="desk"] .card, [data-theme="desk"] .btn, [data-theme="desk"] .chip, [data-theme="desk"] .tag, [data-theme="desk"] .tablewrap,
+[data-theme="desk"] .filters, [data-theme="desk"] input, [data-theme="desk"] select, [data-theme="desk"] textarea, [data-theme="desk"] .drawer,
+[data-theme="desk"] .toast, [data-theme="desk"] .regime, [data-theme="desk"] .warnbox, [data-theme="desk"] .log, [data-theme="desk"] .tip,
+[data-theme="desk"] .bar, [data-theme="desk"] .bar span { border-radius:0 !important; box-shadow:none !important; }
+
+/* ---------- global shell: header in the content column, rail on the left ---------- */
+[data-theme="desk"] body { padding-left:var(--rail); }
+[data-theme="desk"] .top { background:var(--surface); border-bottom:1px solid var(--line); min-height:48px; padding:8px 18px; }
+[data-theme="desk"] .top .sub { font-size:12px; color:var(--muted); }
+[data-theme="desk"] .scanbox { gap:10px; }
+[data-theme="desk"] .progress { flex-basis:100%; }       /* the progress block sits under the status line */
+[data-theme="desk"] main { padding:16px 18px 40px; max-width:1600px; margin:0 auto; }
+[data-theme="desk"] #demoBar { background:var(--warn-soft); border-bottom:1px solid var(--line); }
+
+/* ---------- navigation: vertical rail, accent bar on the active item ---------- */
+[data-theme="desk"] .tabs { position:fixed; left:0; top:0; bottom:0; width:var(--rail); z-index:30; display:flex; flex-direction:column; gap:0;
+  padding:8px 0; background:var(--surface); border-right:1px solid var(--line); border-bottom:0; overflow-y:auto; }
+[data-theme="desk"] .tabs button { display:block; width:100%; text-align:left; padding:9px 16px; border:0; border-left:2px solid transparent;
+  background:none; color:var(--ink-2); font-weight:500; border-radius:0; }
+[data-theme="desk"] .tabs button[hidden] { display:none; }
+[data-theme="desk"] .tabs button:hover { background:var(--surface-2); color:var(--ink); }
+[data-theme="desk"] .tabs button.active { background:none; color:var(--accent); border-left-color:var(--accent); border-bottom-color:transparent; }
+[data-theme="desk"] .tabs .right { margin:auto 0 0; border-top:1px solid var(--line); }       /* Settings pinned to the bottom */
+[data-theme="desk"] .tabs button[data-tab="bbacktest"] { margin-top:10px; }
+
+/* ---------- controls ---------- */
+[data-theme="desk"] .btn { background:var(--surface-2); border-color:var(--line-2); color:var(--ink); }
+[data-theme="desk"] .btn:hover { background:var(--line); }
+[data-theme="desk"] .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+[data-theme="desk"] .btn.ghost { background:transparent; border-color:transparent; }
+[data-theme="desk"] input, [data-theme="desk"] select, [data-theme="desk"] textarea { background:var(--surface-2); border:1px solid var(--line-2); color:var(--ink); }
+[data-theme="desk"] input:focus, [data-theme="desk"] select:focus, [data-theme="desk"] button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* ---------- panels and tables ---------- */
+[data-theme="desk"] .card { background:var(--surface); border:1px solid var(--line); padding:12px 14px; }
+[data-theme="desk"] .tablewrap { background:var(--surface); border:1px solid var(--line); }
+[data-theme="desk"] .grid { font-size:13px; font-variant-numeric:tabular-nums; }
+[data-theme="desk"] .grid th { background:var(--surface-2); color:var(--ink-2); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+[data-theme="desk"] .grid td { border-bottom-color:var(--line); }
+[data-theme="desk"] .grid tbody tr:hover td { background:var(--surface-2); }
+[data-theme="desk"] .grid tbody tr.sel td { background:var(--accent-soft); }
+[data-theme="desk"] .grid .tk, [data-theme="desk"] .tk { font-family:"Geist Mono", ui-monospace, monospace; font-weight:700; color:var(--ink); }
+[data-theme="desk"] .log { background:var(--page); color:var(--ink-2); border:1px solid var(--line); font-family:"Geist Mono", ui-monospace, monospace; }
+[data-theme="desk"] a { color:var(--accent); }
+
+/* ---------- drawer: docked on the right at 500px on wide windows, overlay below 1280px ---------- */
+[data-theme="desk"] .drawer { width:min(500px,100vw); background:var(--surface); border-left:1px solid var(--line); }
+@media (min-width:1280px) { [data-theme="desk"] body:has(.drawer.open) { padding-right:500px; } }
+
+/* ---------- every tab container: one panel stack ---------- */
+[data-theme="desk"] #tab-screens, [data-theme="desk"] #tab-market, [data-theme="desk"] #tab-bscreens, [data-theme="desk"] #tab-blive,
+[data-theme="desk"] #tab-bflows, [data-theme="desk"] #tab-bbacktest, [data-theme="desk"] #tab-tv, [data-theme="desk"] #tab-vol,
+[data-theme="desk"] #tab-obb, [data-theme="desk"] #tab-value, [data-theme="desk"] #tab-calendar, [data-theme="desk"] #tab-insiders,
+[data-theme="desk"] #tab-credit, [data-theme="desk"] #tab-options, [data-theme="desk"] #tab-portfolio, [data-theme="desk"] #tab-search,
+[data-theme="desk"] #tab-settings { font-size:13px; }
+[data-theme="desk"] #tab-screens .filters { background:var(--surface); border:1px solid var(--line); }
+[data-theme="desk"] #tab-screens .tablewrap { max-height:calc(100vh - 220px); }
+[data-theme="desk"] #tab-market .cards { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); }
+[data-theme="desk"] #tab-bscreens #botCfg { border-left:2px solid var(--accent); }
+[data-theme="desk"] #tab-blive .warnbox { background:var(--bad-soft); border:1px solid var(--bad-mark); color:var(--ink); }
+[data-theme="desk"] #tab-bflows, [data-theme="desk"] #tab-bbacktest { max-width:1600px; }
+[data-theme="desk"] #tab-bbacktest > div > .card { border-top:2px solid var(--accent); }
+[data-theme="desk"] #tab-tv iframe { border:1px solid var(--line); background:var(--page); }
+[data-theme="desk"] #tab-vol canvas, [data-theme="desk"] #tab-options canvas { background:var(--surface); border:1px solid var(--line); }
+[data-theme="desk"] #tab-obb .card, [data-theme="desk"] #tab-search .card, [data-theme="desk"] #tab-credit .card { background:var(--surface); }
+[data-theme="desk"] #tab-value .tablewrap, [data-theme="desk"] #tab-calendar .tablewrap, [data-theme="desk"] #tab-insiders .tablewrap,
+[data-theme="desk"] #tab-portfolio .tablewrap { background:var(--surface); }
+[data-theme="desk"] #tab-settings .card { background:var(--surface); border:1px solid var(--line); }
+[data-theme="desk"] #tab-settings h3 { font-weight:600; }
+
+/* ---------- narrow windows: rail becomes the top scroll bar ---------- */
+@media (max-width:1100px) { :root[data-theme="desk"]:root:root { --rail:150px; } }
+@media (max-width:900px) {
+  :root[data-theme="desk"]:root:root { --rail:0px; }
+  [data-theme="desk"] .tabs { position:sticky; top:0; bottom:auto; width:auto; flex-direction:row; overflow-x:auto; overflow-y:hidden; padding:0 8px;
+    border-right:0; border-bottom:1px solid var(--line); }
+  [data-theme="desk"] .tabs button { width:auto; white-space:nowrap; border-left:0; border-bottom:2px solid transparent; }
+  [data-theme="desk"] .tabs button.active { border-bottom-color:var(--accent); }
+  [data-theme="desk"] .tabs .right { margin:0 0 0 auto; border-top:0; }
+}

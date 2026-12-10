@@ -8,11 +8,11 @@
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/options.css">
 <script>
-/* Settings > Theme, remembered by this browser: "evil" (EvilCharts, the default) or "doomterminal". Exactly one theme stylesheet is loaded. */
-(function () { var t = "evil"; try { if (localStorage.getItem("dd_theme") === "doomterminal") t = "doomterminal"; } catch (e) {}
+/* Settings > Theme, remembered by this browser: "evil" (EvilCharts, the default), "doomterminal" or "desk". Exactly one theme stylesheet is loaded. */
+(function () { var t = "evil"; try { var v = localStorage.getItem("dd_theme"); if (v === "doomterminal" || v === "desk") t = v; } catch (e) {}
   document.documentElement.dataset.theme = t;
   if (t === "evil") { var f = document.getElementById("fav"); f.href = f.href.replace("%23f39f41", "%234caf50"); }
-  document.write('<link rel="stylesheet" href="/static/' + (t === "evil" ? "evilcharts" : "doomterminal") + '.css">'); })();
+  document.write('<link rel="stylesheet" href="/static/' + (t === "evil" ? "evilcharts" : t) + '.css">'); })();
 </script>
 <script>
 /* Show any script error on the page instead of a silent blank screen. */
@@ -308,7 +308,7 @@ window.addEventListener("error", function (e) {
       </div>
       <div class="card">
         <h3>Theme</h3>
-        <div class="form"><label>Colours<select id="s_theme"><option value="evil">EvilCharts (black, green and red)</option><option value="doomterminal">Doomterminal (amber on black, square)</option></select></label></div>
+        <div class="form"><label>Colours<select id="s_theme"><option value="evil">EvilCharts (black, green and red)</option><option value="doomterminal">Doomterminal (amber on black, square)</option><option value="desk">Desk (flat dark workstation, left rail)</option></select></label></div>
         <p class="hint">Remembered by this browser. Make your own: docs/SETUP.md, "A different theme".</p>
       </div>
       <div class="card">
