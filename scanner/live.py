@@ -212,6 +212,43 @@ def batches():
     return out
 
 
+def _editable_batch(bid):
+    """Find a stored batch that is safe to edit without touching broker state."""
+    if not (isinstance(bid, str) and _ID.fullmatch(bid)):
+        raise ValueError("No such batch.")
+    path = _path("batches", bid + ".json")
+    b = _read(path, None)
+    if not isinstance(b, dict) or b.get("id") != bid:
+        raise ValueError("No such batch.")
+    if b.get("status") in ("waiting", "approved", "sent"):
+        raise ValueError("This batch has working or pending orders. Reject or wait for them before changing it.")
+    if b.get("mode") != "paper":
+        n = node()
+        if n is None or n.get("mode") != b.get("mode"):
+            raise ValueError("Cannot verify live positions while the matching live node is unavailable; leave this batch alone.")
+        if any(float(q or 0) != 0 for q in (n.get("positions") or {}).values()):
+            raise ValueError("Live positions are open. Close them through the normal trading controls before changing this batch.")
+    return path, b
+
+
+def clear_batch(bid):
+    """Empty a stored batch's order contents and retain its record; never contacts a broker."""
+    path, b = _editable_batch(bid)
+    b["orders"] = []
+    b["status"] = "cleared"
+    _write(path, b)
+    log("batch cleared", id=bid)
+    return b
+
+
+def delete_batch(bid):
+    """Remove a stored batch record only; never contacts a broker."""
+    path, _ = _editable_batch(bid)
+    os.remove(path)
+    log("batch deleted", id=bid)
+    return {"id": bid}
+
+
 def _new_batch(c, orders, status, why):
     b = {"id": f"{int(time.time() * 1000):x}", "at": int(time.time()), "expires": int(time.time()) + EXPIRES, "status": status, "mode": c["mode"], "why": why,
          "orders": [{"sym": o["sym"], "coin": o["coin"], "side": o["side"], "units": abs(o["units"]), "price": o["price"], "usd": round(o["usd"], 2), "reduce": bool(o.get("reduce"))} for o in orders]}

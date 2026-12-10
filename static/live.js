@@ -48,6 +48,7 @@ async function draw() {
     <p class="hint" style="max-width:none;margin-top:8px">Nothing is ever sent on its own. The app works out the orders, checks them against the guard rails below, and waits for you to press Approve on each batch. A batch you do not approve within 15 minutes expires.</p></div>
   ${v.batches.length ? `<div class="card"><h3>Batches <span class="muted">· newest first</span></h3>${v.batches.map(b => `<div style="border-top:1px solid var(--line);padding:8px 0"><b>${new Date(b.at * 1000).toLocaleString()}</b> ${tag(b)} <span class="muted">· ${esc(MODE[b.mode] || b.mode)} · ${esc(b.why)} · ${b.orders.length} order${b.orders.length === 1 ? "" : "s"}, ${usd(b.orders.reduce((a, o) => a + o.usd, 0))}</span>
       ${b.status === "waiting" ? ` <button class="btn sm primary" data-ok="${esc(b.id)}">Approve${b.mode === "mainnet" ? " (real money)" : ""}</button> <button class="btn sm" data-no="${esc(b.id)}">Reject</button>` : ""}
+      <button class="btn sm" data-clear-batch="${esc(b.id)}">Clear</button> <button class="btn sm" data-delete-batch="${esc(b.id)}">Delete</button>
       <div class="muted" style="font-size:12px;margin-top:4px">${b.orders.map(o => `${esc(o.side)} ${units(o.units)} ${esc(o.coin || o.sym)} at about ${num(o.price, o.price < 10 ? 4 : 2)} (${usd(o.usd)})${o.result ? ` → ${esc(o.result)}` : ""}`).join(" · ")}</div></div>`).join("")}</div>` : ""}
   <div class="card"><h3>Order sheet <span class="muted">· where the strategy wants each position, where it is, and the order between</span></h3>
     <div class="tablewrap" style="max-height:360px"><table class="grid"><thead><tr><th class="l">Symbol</th><th>Price</th><th>You hold</th><th>Target</th><th class="l">Order</th><th>Size ($)</th><th class="l">Note</th></tr></thead><tbody>
@@ -78,6 +79,12 @@ async function draw() {
   $("#blFlat").onclick = e => { if (e.target.dataset.sure) act({what: "flatten"}, "Closing every position"); else { e.target.dataset.sure = 1; e.target.textContent = "Press again to close every position"; setTimeout(() => { SEEN = ""; draw(); }, 6000); } };
   $$("#blOut [data-ok]").forEach(b => b.onclick = () => act({what: "approve", id: b.dataset.ok}, "Approved"));
   $$("#blOut [data-no]").forEach(b => b.onclick = () => act({what: "reject", id: b.dataset.no}, "Rejected"));
+  $$("#blOut [data-clear-batch]").forEach(b => b.onclick = () => {
+    if (window.confirm("Clear this batch's stored contents? Its record will remain with no orders.")) act({what: "clear_batch", id: b.dataset.clearBatch}, "Batch cleared");
+  });
+  $$("#blOut [data-delete-batch]").forEach(b => b.onclick = () => {
+    if (window.confirm("Delete this batch record permanently? This only changes DoomTerminal's stored batch record.")) act({what: "delete_batch", id: b.dataset.deleteBatch}, "Batch deleted");
+  });
   const params = () => {                              // the chosen rule's own settings: the saved ones for the rule being traded, its defaults for any other
     const k = INFO.kinds.find(x => x.id === $("#blKind").value), vals = Object.assign({}, INFO.common, k.params, k.id === c.kind ? c.params : {});
     $("#blParams").innerHTML = (k.id === "basket" ? `<label>Symbols (as the market writes them)<input type="text" id="blBasket" value="${esc((k.id === c.kind && c.params.basket || []).join(", "))}" placeholder="BTCUSDT, ETHUSDT" style="width:320px;text-transform:uppercase"></label>` : "")

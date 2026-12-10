@@ -720,6 +720,10 @@ class Handler(BaseHTTPRequestHandler):
                         live.propose()
                     elif what in ("approve", "reject"):
                         live.decide(b.get("id"), what == "approve")
+                    elif what == "clear_batch":
+                        live.clear_batch(b.get("id"))
+                    elif what == "delete_batch":
+                        live.delete_batch(b.get("id"))
                     elif what in ("halt", "release"):
                         live.halt(what == "halt")
                     elif what == "flatten":
