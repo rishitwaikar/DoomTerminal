@@ -592,7 +592,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, obbx.run(str(b.get("path")), b.get("params"), ENGINE.side_limiter()))
                 except Exception as e:  # noqa: a missing key, a wrong parameter, the source refusing or being down: show what it said
                     return self._send(200, {"error": f"{type(e).__name__}: {' '.join(str(e).split())[:600]}"})
-            if u.path in ("/api/value", "/api/value/backtest") and "value" not in markets.CUR["tabs"]:
+            if u.path in ("/api/value", "/api/value/backtest", "/api/value/analyze", "/api/value/screen") and "value" not in markets.CUR["tabs"]:
                 return self._send(200, {"error": "This market has no Value tab."})
             if u.path in ("/api/value", "/api/value/backtest"):     # Value tab (scanner/value.py)
                 ts = list(dict.fromkeys(filter(None, (ticker(t) for t in (b.get("tickers") or [])[:40])))) or value.SAMPLE.get(MARKET, [])
@@ -614,6 +614,76 @@ class Handler(BaseHTTPRequestHandler):
                 eng.save_settings(s)
                 restart(("SCANNER_MOCK",) if AUTO_DEMO else ())
                 return self._send(200, {"ok": True})
+            # Value API (POST): /api/value/analyze accepts {"ticker":"AAPL"} and returns
+            # {ticker,name,price,source,years,fundamentals,cash_flow:{annual,latest,owner_earnings,ocf_cagr,fcf_cagr},
+            #  metrics:{pe,pb,ev_ebitda,de,earnings_yield,return_on_capital,roic,altman_z,peg},
+            #  intrinsic_value:{graham_number,graham_formula,ncav_per_share,earnings_power_value,dcf,reverse_dcf_growth,margin_of_safety}}.
+            # A missing company returns {ticker,error,code:"fundamentals_not_found"}. /api/value/screen
+            # accepts {preset:"S1".."S6",safety_filter?:bool,tickers?:[...]} and returns
+            # {preset,safety_filter,universe_count,count,rows:[{ticker,fundamentals}]}; omitted tickers use scan rows.
+            if u.path in ("/api/value/analyze", "/api/value/screen"):
+                if not US or sources.MOCK:
+                    return self._send(200, {"error": "Value fundamentals are available for US stocks when real market data is active."})
+                def analyze(t):
+                    try:
+                        f = sources.fetch_value_fundamentals(t, ENGINE.side_limiter())
+                    except Exception as e:  # noqa: provider/rate limit failures become an explicit per-ticker error
+                        return {"ticker": t, "error": f"Fundamentals unavailable for {t}: {type(e).__name__}: {' '.join(str(e).split())[:240]}"}
+                    if not f:
+                        return {"ticker": t, "error": f"No fundamentals found for {t}.", "code": "fundamentals_not_found"}
+                    latest = lambda k: next((v for v in reversed(f.get(k, [])) if v is not None), None)
+                    price = f.get("price") or next((r.get("price") for r in ENGINE.rows() if r.get("t") == t), None)
+                    history = {k: f.get(k, []) for k in ("years", "revenue", "ni", "ebit", "eps", "shares", "ocf", "capex", "da", "delta_wc", "total_assets", "current_assets", "current_liabilities", "total_liabilities", "long_debt", "short_debt", "cash", "retained_earnings", "ppe_net", "equity", "gross_profit")}
+                    f.update({k: latest(k) for k in ("revenue", "ni", "ebit", "eps", "ocf", "capex", "da", "delta_wc", "tax_expense", "pretax_income", "total_assets", "current_assets", "current_liabilities", "total_liabilities", "long_debt", "short_debt", "cash", "retained_earnings", "ppe_net", "equity", "gross_profit")})
+                    shares = f.get("shares_out") or latest("shares")
+                    cf = value.cash_flow_analysis(f)
+                    oe = value.owner_earnings(f)
+                    eps_growth = value.historical_growth_percent(history.get("eps", []))
+                    tax_rate = value.effective_tax_rate(f.get("tax_expense"), f.get("pretax_income"))
+                    vals = {"graham_number": value.graham_number(f.get("eps_ttm") or f.get("eps"), f.get("book_value")),
+                            "graham_formula": value.graham_formula(f.get("eps_ttm") or f.get("eps"), eps_growth, None),
+                            "eps_growth_5y_historical_percent": eps_growth,
+                            "ncav_per_share": value.net_current_asset_value(f.get("current_assets"), f.get("total_liabilities"), shares),
+                            "earnings_power_value": value.earnings_power_value(history.get("ebit", []), tax_rate, .09, f.get("total_cash") or 0, f.get("total_debt") or 0, shares)}
+                    latest_fcf = value.cash_flow_analysis({"ocf": latest("ocf"), "capex": latest("capex"), "revenue": latest("revenue"), "ni": latest("ni"), "mcap": f.get("mcap"), "ev": f.get("ev")}).get("fcf")
+                    if latest_fcf and shares:
+                        vals["dcf"] = value.two_stage_dcf(latest_fcf, shares, f.get("total_cash") or 0, f.get("total_debt") or 0)
+                        vals["reverse_dcf_growth"] = value.reverse_dcf(price, latest_fcf, shares, f.get("total_cash") or 0, f.get("total_debt") or 0) if price else None
+                    vals["margin_of_safety"] = value.margin_of_safety([vals.get(k) for k in ("graham_number", "ncav_per_share", "earnings_power_value", "dcf")], price) if price else None
+                    fscore = value.altman_z({**f, "mcap": f.get("mcap")})
+                    return {"ticker": t, "name": f.get("name"), "price": price, "source": "Yahoo Finance annual statements", "years": history["years"], "fundamentals": f,
+                            "cash_flow": {"annual": history, "latest": cf, "owner_earnings": oe,
+                                          "ocf_cagr": value.multi_year_growth([v for v in history.get("ocf", []) if v is not None]),
+                                          "fcf_cagr": value.multi_year_fcf_growth(history.get("ocf", []), history.get("capex", []))},
+                            "metrics": {"pe": f.get("pe"), "pb": f.get("pb"), "ev_ebitda": f.get("ev_ebitda"), "de": f.get("de"),
+                                        "earnings_yield": value.earnings_yield(f.get("ebit"), f.get("ev")), "return_on_capital": value.return_on_capital(f.get("ebit"), f.get("current_assets"), f.get("cash"), f.get("current_liabilities"), f.get("short_debt"), f.get("ppe_net")),
+                                        "roic": value.roic(f.get("ebit"), f.get("tax_expense"), f.get("pretax_income"), f.get("total_debt"), f.get("equity"), f.get("cash")), "altman_z": fscore,
+                                        "peg": value.peg(f.get("pe"), None)}, "intrinsic_value": vals}
+                if u.path == "/api/value/analyze":
+                    t = ticker(b.get("ticker") or b.get("t"))
+                    if not t:
+                        return self._send(200, {"error": "Provide a US ticker in 'ticker'.", "code": "ticker_required"})
+                    return self._send(200, analyze(t))
+                preset = str(b.get("preset") or "")
+                if preset not in ("S1", "S2", "S3", "S4", "S5", "S6"):
+                    return self._send(200, {"error": "Unknown preset. Use S1 through S6.", "code": "invalid_preset"})
+                universe = [r.get("t") for r in ENGINE.rows() if r.get("t")]
+                if b.get("tickers"):
+                    universe = list(dict.fromkeys(ticker(t) for t in b["tickers"][:250] if ticker(t)))
+                stocks = []
+                for t in universe[:250]:
+                    a = analyze(t)
+                    if a.get("error"):
+                        continue
+                    raw, m = a["fundamentals"], a["metrics"]
+                    ncav = value.net_current_asset_value(raw.get("current_assets"), raw.get("total_liabilities"), raw.get("shares_out"))
+                    stocks.append({"ticker": t, "fundamentals": {**m, "mcap": raw.get("mcap"), "price": a.get("price"),
+                                    "sector": raw.get("sector"), "div_yield": raw.get("div_yield"), "earnings_yield": m.get("earnings_yield"),
+                                    "ncav_per_share": ncav, "current_ratio": value.current_ratio(raw.get("current_assets"), raw.get("current_liabilities")),
+                                    "total_debt": raw.get("total_debt"), "net_current_assets": value.net_current_assets(raw.get("current_assets"), raw.get("current_liabilities")),
+                                    "altman_z": m.get("altman_z")}})
+                matches = value.screen(stocks, preset, bool(b.get("safety_filter", True)))
+                return self._send(200, {"preset": preset, "safety_filter": bool(b.get("safety_filter", True)), "universe_count": len(universe), "count": len(matches), "rows": matches})
             if u.path == "/api/live":                          # Live trader: every action here is a press of a button on the page
                 try:
                     what = b.get("what")

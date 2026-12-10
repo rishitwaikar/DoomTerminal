@@ -44,6 +44,30 @@ def multi_year_growth(values):
     return (values[-1] / values[0]) ** (1 / (len(values) - 1)) - 1
 
 
+def multi_year_fcf_growth(ocf, capex):
+    """CAGR of annual OCF less capex for periods where both inputs are reported."""
+    if not isinstance(ocf, (list, tuple)) or not isinstance(capex, (list, tuple)):
+        return None
+    return multi_year_growth([a - b for a, b in zip(ocf, capex) if _num(a) and _num(b)])
+
+
+def historical_growth_percent(values):
+    growth = multi_year_growth(values)
+    return growth * 100 if growth is not None else None
+
+
+def effective_tax_rate(tax_expense, pretax_income):
+    return _divide(tax_expense, pretax_income)
+
+
+def current_ratio(current_assets, current_liabilities):
+    return _divide(current_assets, current_liabilities)
+
+
+def net_current_assets(current_assets, current_liabilities):
+    return current_assets - current_liabilities if _num(current_assets) and _num(current_liabilities) else None
+
+
 def owner_earnings(fundamentals):
     """Buffett owner earnings using total capex, plus D&A capex bound."""
     ni, da, capex, dwc = (_get(fundamentals, k) for k in ("ni", "da", "capex", "delta_wc"))

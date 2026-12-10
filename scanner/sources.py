@@ -7,6 +7,7 @@ import io
 import zlib
 import os
 import random
+import threading
 import re
 import time
 from datetime import datetime, timedelta
@@ -292,6 +293,90 @@ def fetch_info(ticker, limiter):
                 continue
             return None
     return None
+
+
+_VALUE_CACHE = {}
+_VALUE_CACHE_LOCK = threading.Lock()
+
+
+def fetch_value_fundamentals(ticker, limiter):
+    """Yahoo annual statements and valuation snapshot for Value analysis; cached in memory for 3 days.
+
+    Series are oldest-to-newest and contain up to ten fiscal years. Missing statement
+    rows stay None; callers can distinguish unavailable fundamentals from zero values.
+    """
+    now = time.time()
+    with _VALUE_CACHE_LOCK:
+        hit = _VALUE_CACHE.get(ticker)
+        if hit and now - hit[0] < 3 * 86400:
+            return hit[1]
+    if MOCK:
+        return None
+    aliases = {
+        "revenue": ("Total Revenue", "Operating Revenue"), "ni": ("Net Income", "Net Income Common Stockholders"),
+        "ebit": ("EBIT", "Operating Income"), "eps": ("Diluted EPS", "Basic EPS"),
+        "shares": ("Diluted Average Shares", "Diluted Shares"), "ocf": ("Operating Cash Flow", "Cash Flow From Continuing Operating Activities"),
+        "capex": ("Capital Expenditure", "Capital Expenditures"), "da": ("Reconciled Depreciation", "Depreciation And Amortization", "Depreciation Amortization Depletion"),
+        "delta_wc": ("Change In Working Capital", "Changes In Working Capital"), "tax_expense": ("Tax Provision", "Income Tax Expense"),
+        "pretax_income": ("Pretax Income", "Income Before Tax"), "total_assets": ("Total Assets",),
+        "current_assets": ("Current Assets",), "current_liabilities": ("Current Liabilities",), "total_liabilities": ("Total Liabilities Net Minority Interest", "Total Liabilities"),
+        "long_debt": ("Long Term Debt", "Long Term Debt And Capital Lease Obligation"), "short_debt": ("Current Debt", "Short Term Debt"),
+        "cash": ("Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"), "retained_earnings": ("Retained Earnings",),
+        "ppe_net": ("Net PPE", "Property Plant Equipment Net"), "equity": ("Stockholders Equity", "Total Equity Gross Minority Interest"),
+        "gross_profit": ("Gross Profit",), "stock_comp": ("Stock Based Compensation",), "dividends_paid": ("Common Stock Dividend Paid", "Cash Dividends Paid"),
+        "buybacks": ("Repurchase Of Capital Stock", "Common Stock Payments"), "equity_issued": ("Common Stock Issuance",),
+    }
+    try:
+        tk = yf.Ticker(ticker)
+        frames = {}
+        for attr in ("income_stmt", "balance_sheet", "cashflow"):
+            limiter.acquire()
+            frames[attr] = getattr(tk, attr)
+            limiter.success()
+        limiter.acquire()
+        info = tk.info or {}
+        limiter.success()
+        dates = sorted({str(c)[:10] for df in frames.values() if df is not None for c in df.columns})[-10:]
+        if not dates:
+            return None
+        out = {key: [] for key in aliases}
+        for day in dates:
+            for key, names in aliases.items():
+                val = None
+                for df in frames.values():
+                    if df is None or df.empty:
+                        continue
+                    col = next((c for c in df.columns if str(c)[:10] == day), None)
+                    row = next((n for n in names if n in df.index), None)
+                    if col is not None and row is not None:
+                        try:
+                            raw = df.loc[row, col]
+                            val = float(raw) if pd.notna(raw) else None
+                        except (TypeError, ValueError):
+                            pass
+                        if val is not None:
+                            break
+                if key in ("capex", "tax_expense", "dividends_paid", "buybacks") and val is not None:
+                    val = abs(val)
+                if key == "delta_wc" and val is not None:
+                    val = -val
+                out[key].append(val)
+        latest = lambda k: next((v for v in reversed(out[k]) if v is not None), None)
+        out.update({"years": dates, "pe": info.get("trailingPE"), "fpe": info.get("forwardPE"), "pb": info.get("priceToBook"),
+                    "ev_ebitda": info.get("enterpriseToEbitda"), "de": info.get("debtToEquity"), "div_yield": (info.get("dividendRate", 0) / (info.get("currentPrice") or info.get("regularMarketPrice")) * 100) if info.get("dividendRate") and (info.get("currentPrice") or info.get("regularMarketPrice")) else 0,
+                    "mcap": info.get("marketCap"), "ev": info.get("enterpriseValue"), "total_debt": info.get("totalDebt"), "total_cash": info.get("totalCash"),
+                    "eps_ttm": info.get("trailingEps"), "beta": info.get("beta"), "book_value": info.get("bookValue"),
+                    "shares_out": info.get("sharesOutstanding") or latest("shares"), "name": info.get("longName") or info.get("shortName"),
+                    "sector": info.get("sector"), "price": info.get("currentPrice") or info.get("regularMarketPrice")})
+        if not any(any(v is not None for v in out[k]) for k in aliases):
+            return None
+        with _VALUE_CACHE_LOCK:
+            _VALUE_CACHE[ticker] = (now, out)
+        return out
+    except Exception as e:  # noqa: provider errors are translated by the endpoint
+        if looks_rate_limited(e):
+            limiter.throttled()
+        raise
 
 
 # ---------------------------------------------------------------------- #
