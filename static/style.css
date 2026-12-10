@@ -341,3 +341,12 @@ label.chk{display:inline-flex !important;flex-direction:row !important;align-ite
 #tab-value .mstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 #tab-value .vl-dcf{align-items:flex-end;gap:10px;flex-wrap:wrap}
 #tab-value #vsOut a.vl-open{color:var(--accent,var(--good));text-decoration:underline}
+
+/* AI Agents tab (static/agents.js): theme variables only, so every theme and the new UI follow it */
+.agstages{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin:10px 0}
+.agstage{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+.agstage.running{border-color:var(--accent)}.agstage.failed{border-color:var(--bad)}.agstage.done{border-color:var(--good)}
+.agstage h4{margin:0 0 6px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+.agpre{margin:0;font-size:11.5px;overflow:auto;max-height:160px;background:var(--surface-2);padding:6px;border-radius:6px}
+.agul{margin:6px 0;padding-left:18px;font-size:12.5px;color:var(--ink-2)}
+.tag.r{background:var(--bad-soft,transparent);color:var(--bad);border-color:var(--bad)}

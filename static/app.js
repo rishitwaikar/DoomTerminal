@@ -23,6 +23,7 @@ const usd0 = v => v == null ? "–" : (v < 0 ? "−$" : "$") + num(Math.abs(v), 
 const badge = (txt, cls) => cls ? `<span class="badge ${cls}">${esc(txt)}</span>` : esc(txt);
 // the market picked in the Markets menu (scanner/markets.py), from /api/market.js
 const MKT = window.MKT || {id: "us", name: "US Stock Market", stocks: true, tabs: null, bench: [], source: "Yahoo Finance", unit: "shares", all: []};
+if (MKT.tabs && !MKT.tabs.includes("agents")) MKT.tabs = [...MKT.tabs, "agents"];          // AI Agents work across markets: every market shows the tab
 const NOUN = MKT.stocks ? "stocks" : "symbols", US = MKT.id === "us", PRE = "ss2_" + (US ? "" : MKT.id + "_");          // each market remembers its own filters and tab
 // prices: 2 decimals for stocks; more for currency pairs and small coins
 const px = x => x == null || isNaN(x) ? "–" : num(x, MKT.stocks || Math.abs(x) >= 10 ? 2 : Math.abs(x) >= 0.01 ? 4 : 8);
@@ -78,6 +79,7 @@ function showTab(t) {
   if (t === "credit") loadCredit();
   if (t === "portfolio") loadPortfolio();
   if (t === "calendar" && !CALDATA) loadCalendar();
+  if (t === "agents") window.AGENTSTAB?.show(); else window.AGENTSTAB?.hide();
   if (MKT.bot && t !== "settings" && t !== "tv") window.BOT?.show(t);          // DoomBot tabs (bot.js)
 }
 window.showTab = showTab;

@@ -66,6 +66,7 @@ window.addEventListener("error", function (e) {
   <button role="tab" data-tab="market">Market</button>
   <button role="tab" data-tab="bbacktest" title="AI agents' hypotheses, and the pipeline: DoomBT, the backtest report, NautilusTrader">Backtest</button>
   <button role="tab" data-tab="bscreens">Screens</button>
+  <button role="tab" data-tab="agents" title="AI agents run one pipeline: gather, find, strategy, backtest, portfolio, live (orders only after you confirm)">AI Agents</button>
   <button role="tab" data-tab="blive" title="Orders worked out from a strategy, checked against your guard rails, sent only when you approve them">Live trader</button>
   <button role="tab" data-tab="bflows" title="Outside series logged once a day (ships through chokepoints, aircraft in the air, news volume...) and the globe">Flows</button>
   <button role="tab" data-tab="calendar">Calendar</button>
@@ -133,6 +134,9 @@ window.addEventListener("error", function (e) {
 
   <!-- ================= BOT market: Screens, Backtest, DoomBT (static/bot.js, scanner/bots.py) ================= -->
   <section id="tab-bscreens" class="tab"><div class="card" id="botCfg"></div><div id="bsOut"></div></section>
+  <section id="tab-agents" class="tab"><div class="card"><h3>AI Agents <span class="muted">· gather, find, strategy, backtest, portfolio, live</span></h3>
+    <p class="hint">Pick a market and a goal. The run stops at a live proposal: nothing is sent until you press Confirm. Try it on a paper or test account first.</p>
+    <div class="btns" style="flex-wrap:wrap;align-items:center"><select id="agMarket"></select><select id="agGoal"><option value="value">Value ideas</option><option value="screens">Screens</option></select><button class="btn primary" id="agStart">Start run</button><span id="agMsg"></span></div></div><div id="agOut"></div></section>
   <section id="tab-blive" class="tab"><div id="blOut"></div></section>
   <section id="tab-bflows" class="tab"><div id="bfOut"></div></section>
   <section id="tab-bbacktest" class="tab"><div id="baOut"></div><div id="bxOut"></div><div id="bbOut"></div><div id="bnOut"></div></section>
@@ -311,6 +315,7 @@ window.addEventListener("error", function (e) {
           <label class="chk"><input type="checkbox" data-tab="notes"> <b>Notes</b>: your Markdown notes as a 3D graph, with an AI assistant</label>
           <label class="chk"><input type="checkbox" data-tab="calendar"> <b>Calendar</b>: earnings and economic events</label>
           <label class="chk"><input type="checkbox" data-tab="insiders"> <b>Insiders</b>: insider trades (example data; real with OpenBB as the data source)</label>
+          <label class="chk"><input type="checkbox" data-tab="agents"> <b>AI Agents</b>: one run from data to a live trade proposal</label>
           <label class="chk"><input type="checkbox" data-tab="credit"> <b>Credit</b>: company credit ratios from Yahoo; gauges are examples, or real with OpenBB</label>
           <label class="chk"><input type="checkbox" data-tab="options"> <b>Options</b>: the position designer</label>
           <label class="chk"><input type="checkbox" data-tab="portfolio"> <b>Portfolio</b>: beta-weighted delta and hedges</label>
@@ -422,6 +427,7 @@ window.addEventListener("error", function (e) {
 <script src="/static/live.js"></script>
 <script src="/static/flows.js"></script>
 <script src="/static/value.js"></script>
+<script src="/static/agents.js"></script>
 <script src="/static/obb.js"></script>
 <script src="/static/vol.js"></script>
 <script src="/static/tv.js"></script>
