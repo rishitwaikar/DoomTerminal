@@ -1,0 +1,45 @@
+# Backtest agents: current behavior and suggestions
+
+Scope: the Backtest tab in the DoomBot market. It contains one user-supplied AI research agent interface plus deterministic engines that validate and display its proposals. The rule engines are not themselves generative AI. The only AI is external: the user gives an agent folder access and prompts it using the copied `AGENT.md`.
+
+## Current inventory
+
+| Agent or stage | Where it lives | What it does today |
+|---|---|---|
+| External research agent (“Agents” panel) | UI and result display: [`static/bot.js`](../../static/bot.js), `drawAgent()` and row click/final-test handlers. Tab markup: [`static/index.html`](../../static/index.html), `#tab-bbacktest`. Backend: [`scanner/lab.py`](../../scanner/lab.py), `watch()`, `recipe()`, `submit()`, `step()`, `search()`, `final()`, `status()`, `run_of()`. Agent instructions: [`docs/AGENT.md`](../AGENT.md). | An agent with filesystem access to `data/bot/lab/` reads `AGENT.md`/`rules.json`, writes JSON recipes into `inbox/`, and reads verdicts from `outbox/`. Recipes choose a supported rule, markets, params and sweep. The worker validates the recipe, runs DoomBT on the older 85% of history, writes a run and ledger entry; passing hypotheses may request one final test on the locked newest 15%, subject to five tests per 30 days. The page polls status, shows hypotheses and verdicts, lets a user queue final tests, and sends a selected recipe into the pipeline. |
+| DoomBT hypothesis validator | [`scanner/doombt.py`](../../scanner/doombt.py), `grid()`, `plan()`, `run()`, `start()`, `status()`; used by `scanner/lab.py:search()` and the manual pipeline in `static/bot.js:runPipeline()`/`pollDoom()`. | Sweeps up to two rule settings, tests the best result against shuffled histories, walks forward and tests shuffled unseen returns. It returns checks, p-values, curves and a pass verdict; heavy work runs in a background thread. |
+| Backtest report | [`scanner/bots.py`](../../scanner/bots.py), `_run()`, `backtest()`, `report()`, `scorecard()`; UI in [`static/bot.js`](../../static/bot.js), `stages23()` and `drawBacktest()`. | Runs the selected rule on cached prices and reports return, risk, benchmark-relative metrics, costs, multiple-try estimate, and gates. It is a deterministic report, not an AI agent. |
+| Order-by-order replay | [`scanner/bots.py`](../../scanner/bots.py), `replay()`; invoked by `static/bot.js:stages23()`, displayed by `drawReplay()`. | Replays the chosen rule through NautilusTrader, filling at next open and charging fills, then compares its return with the app’s engine. This is deterministic simulation, not AI. |
+| Rule comparison | [`scanner/bots.py`](../../scanner/bots.py), `compare()`; UI handlers in [`static/bot.js`](../../static/bot.js), comparison button handler and comparison renderer. | Compares combinable rules on shared dates and reports correlations and an equal-risk mix. Deterministic analysis, not AI. |
+
+The server routes these actions in [`app.py`](../../app.py): GET/POST `/api/bot/lab`, `/api/bot/doombt`, `/api/bot/backtest`, `/api/bot/replay`, and `/api/bot/compare`. For a future AI Agents tab, the reusable backtest functions are `lab.submit()`/the lab recipe contract, `doombt.plan()`/`run()`, `bots.backtest()`, `bots.replay()` and `bots.compare()`; reuse them behind explicit user confirmation and suitable live-trading controls. This document does not specify that tab.
+
+## Suggestions
+
+### Implement now
+
+1. **Validate and normalize every recipe field before accepting it.** In `scanner/lab.py:recipe()`, reject unknown keys (rather than silently ignoring them), bound `params` and each sweep item to rule-supported names and numeric ranges, reject non-finite numbers, enforce maximum list lengths and strings, and ensure `perms` is an integer in range. Return field-specific `ValueError`s. Today only the top-level id/kind/market are substantially checked; malformed params/sweeps can be silently replaced or fail later inside DoomBT. This gives an agent actionable, reproducible feedback before compute starts.
+
+2. **Make lab JSON writes atomic and serialized across worker/API writers.** In `scanner/lab.py:_write()` use a unique temporary file in the destination directory and `os.replace`; protect ledger read-modify-write and inbox naming with a lock. `submit()` currently names inbox files from the recipe ID, so duplicate queued IDs can overwrite before either is entered in the ledger; the temporary `.tmp` name can also collide. Reject IDs already in the ledger or inbox, and return the queued ID/error. Preserve the existing one-file-per-result contract.
+
+3. **Contain malformed inbox files and preserve diagnostic context.** In `scanner/lab.py:step()`, catch `OSError` around `getsize`, listing metadata and `os.replace`, record an error result for unreadable/oversized files, and ensure `STATE["running"]` resets in `finally`. Store bounded exception type/message plus recipe filename and timestamp in the error result and ledger, rather than allowing an unexpected filesystem error to kill the watcher thread. Keep raw traceback details in the app log, not agent-facing files.
+
+4. **Add a run detail view with validation evidence.** In `static/bot.js:drawAgent()`, show a selected recipe’s sanitized params, sweep, number of symbols/bars, date cutoffs, demo/source flag, per-check result, and final-test sample size/pass threshold. `scanner/lab.py:search()` already stores most fields in full run files; expose only the required fields through `run_of()`. Today clicking a row immediately starts report and replay, while the listing compresses the evidence to a few summary columns.
+
+5. **Make selection resilient and handle navigation during the pipeline.** In `static/bot.js:drawAgent()` row click, keep using the full run endpoint but verify required fields before applying `rec.params`/`rec.best`, and show a field-specific unavailable-run message if the record is incomplete. Preserve the pending stage-2/3 request if the user leaves the Backtest tab; current `stages23()` returns after a tab check, dropping the requested stages and leaving the “writing” placeholder. Resume or complete the pipeline state when the user returns, and show a clear failed/cancelled state.
+
+6. **Return structured API errors and make the Agents panel recover from poll failures.** In `app.py` lab/Doombt POST handlers return `{"error": ...}` on validation errors consistently; in `static/bot.js:drawAgent()` distinguish an API error from an empty lab, retain existing results, show a retry state, and back off polling after repeated errors. Currently a failed poll becomes `null`, so the panel silently stops updating without telling the user.
+
+7. **Display the statistical resolution and repeated-look cost beside each verdict.** In `scanner/lab.py:search()` and `final()`, return permutation count, minimum attainable p-value, exact comparisons, and the alpha allocation; in `static/bot.js:drawAgent()` show them with the p-values and final mark. The UI shows p-values and the final threshold but omits that a finite shuffle count limits p-value resolution and that the final threshold is shared across recent attempts.
+
+### Later
+
+1. **Version the agent contract and publish per-rule schemas.** Extend `scanner/lab.py:watch()`’s `rules.json` with a schema version, allowed params, bounds, default sweep ranges and examples generated from the same source as `scanner/doombt.py:RANGES` and `scanner/bots.py:KINDS`. Update `docs/AGENT.md` to explain schema compatibility and include a valid and invalid recipe. This reduces prompt drift when supported rules evolve.
+
+2. **Add deterministic reproducibility metadata.** Let a recipe optionally provide a seed and record it, the app version/revision, price-cache source, data fingerprint and engine version in `scanner/lab.py:search()` and `scanner/doombt.py:run()`. Display these in run details. Today shuffles are randomly seeded and verdicts cannot be exactly regenerated from the saved recipe alone.
+
+3. **Add a bounded agent feedback cycle.** Provide a compact outbox summary for each agent containing prior errors, passed/failed gates and suggested next experiments, while limiting submissions per agent and retaining the final-test holdout policy. This can improve iteration quality without asking the model to infer failures from raw JSON.
+
+4. **Offer explicit pipeline stage controls.** Split “run full pipeline on this hypothesis” into report and replay actions in `static/bot.js`, with duration/availability indicators and retained stage results. This lets users inspect statistical evidence before launching the slower order replay and makes partial failures easier to recover from.
+
+5. **Keep large run artifacts out of the status response.** Add paginated/filterable `scanner/lab.py:status()` fields and fetch details on demand through `run_of()`. The current status returns up to 500 runs every poll; this will become increasingly expensive for the browser and filesystem as the ledger grows.
