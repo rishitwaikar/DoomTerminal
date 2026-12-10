@@ -12,6 +12,7 @@ class El {
   }
   querySelector(s) { return this.children[s] ||= new El(this.reg, s); }
   querySelectorAll(s) { return this.reg.list(s); }
+  closest() { return this; } scrollIntoView() {} blur() {}
   addEventListener() {} removeEventListener() {} replaceChildren() {} appendChild() {} after() {} prepend() {} focus() {} click() {}
   insertAdjacentHTML(where, h) { this.innerHTML = where === "afterbegin" ? h + this.innerHTML : this.innerHTML + h; }
   getBoundingClientRect() { return {left: 0, top: 0, width: 900, height: 300}; }
@@ -43,13 +44,13 @@ function makeEnv(opts = {}) {
     fetchImpl: opts.fetch || (async () => ({})),
   };
   const document = {
-    addEventListener() {}, querySelector: sel, querySelectorAll: s => reg.list(s), documentElement: {dataset: {}}, body: sel("body"),
+    addEventListener() {}, querySelector: sel, querySelectorAll: s => reg.list(s), documentElement: {dataset: opts.theme === undefined ? {} : {theme: opts.theme}}, body: sel("body"),
     createElement: t => { const e = new El(reg, t); e.type = t; return e; },
   };
-  const window = {MKT: opts.MKT, devicePixelRatio: opts.dpr, addEventListener() {}, DASH: {plot() {}}};
-  const sandbox = {
-    document, window, console: opts.console || console, URLSearchParams, Math, JSON, Promise, Number, String, Object, Array, Set, Map, Date, isNaN, parseFloat, Error,
-    location: {search: "", href: "", reload() {}},
+  const window = {MKT: opts.MKT, devicePixelRatio: opts.dpr, addEventListener() {}, confirm: () => true, DASH: {plot() {}}};
+  const sandbox = {devicePixelRatio: opts.dpr || 1, Blob: class {}, 
+    document, window, console: opts.console || console, URLSearchParams, URL: class extends URL { static createObjectURL() { return "blob:x"; } static revokeObjectURL() {} }, Math, JSON, Promise, Number, String, Object, Array, Set, Map, Date, isNaN, parseFloat, Error,
+    location: {search: "", href: "", reload() {}, assign() {}},
     localStorage: {getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => store.delete(k)},
     getComputedStyle: () => ({getPropertyValue: () => "#888"}),
     fetch: async (p, o) => { fetchLog.push([p, o]); const r = await env.fetchImpl(p, o); return {ok: true, json: async () => { if (r instanceof Error) throw r; return r; }}; },
@@ -77,8 +78,10 @@ async function bootApp(opts = {}) {
   const errs = []; env.errs = errs;
   env.ctx.console = {log() {}, error: (...a) => errs.push(a.join(" ")), warn() {}};
   const uncaught = []; env.uncaught = uncaught;
-  const onRej = e => uncaught.push(e); process.on("unhandledRejection", onRej); env.dispose = () => process.off("unhandledRejection", onRej);
-  env.runFile("app.js"); await env.flush();
+  // the test runner fails a test on any unhandled rejection: take those over while an app is running, so a page defect is reported, not a crash
+  const prev = process.listeners("unhandledRejection"); prev.forEach(l => process.off("unhandledRejection", l));
+  const onRej = e => uncaught.push(e); process.on("unhandledRejection", onRej); env.dispose = () => { process.off("unhandledRejection", onRej); prev.forEach(l => process.on("unhandledRejection", l)); };
+  env.runFile("tab-visibility.js"); env.runFile("app.js"); await env.flush();
   return env;
 }
 module.exports = {makeEnv, bootApp, El};
