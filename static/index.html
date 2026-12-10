@@ -64,7 +64,7 @@ window.addEventListener("error", function (e) {
   <button data-tab="notes" data-href="/notes" title="Notes: your Markdown notes as a 3D graph, with an AI assistant (hide in Settings)">Notes</button>
   <button role="tab" data-tab="screens" class="active">Screens</button>
   <button role="tab" data-tab="market">Market</button>
-  <button role="tab" data-tab="bbacktest" title="AI agents' hypotheses, and the pipeline: DoomBT, the backtest report, NautilusTrader">Backtest</button>
+  <button role="tab" data-tab="bbacktest" title="The pipeline: DoomBT, the backtest report, NautilusTrader">Backtest</button>
   <button role="tab" data-tab="bscreens">Screens</button>
   <button role="tab" data-tab="agents" hidden title="AI agents run one pipeline: gather, find, strategy, backtest, portfolio, live (orders only after you confirm)">AI Agents</button>
   <button role="tab" data-tab="blive" title="Orders worked out from a strategy, checked against your guard rails, sent only when you approve them">Live trader</button>
@@ -139,7 +139,7 @@ window.addEventListener("error", function (e) {
     <div class="btns" style="flex-wrap:wrap;align-items:center"><select id="agMarket"></select><select id="agGoal"><option value="value">Value ideas</option><option value="screens">Screens</option></select><button class="btn primary" id="agStart">Start run</button><span id="agMsg"></span></div></div><div id="agOut"></div></section>
   <section id="tab-blive" class="tab"><div id="blOut"></div></section>
   <section id="tab-bflows" class="tab"><div id="bfOut"></div></section>
-  <section id="tab-bbacktest" class="tab"><div id="baOut"></div><div id="bxOut"></div><div id="bbOut"></div><div id="bnOut"></div></section>
+  <section id="tab-bbacktest" class="tab"><div id="bxOut"></div><div id="bbOut"></div><div id="bnOut"></div></section>
 
   <!-- ================= TELEVISION (static/tv.js, scanner/television.py) ================= -->
   <section id="tab-tv" class="tab">
