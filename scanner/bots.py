@@ -524,17 +524,54 @@ def _run(kind, mids, params):
     return p, pn, pairs, w, r.iloc[start:], turn.iloc[start:], start
 
 
+def prepare_strategy(kind, mids, params):
+    """Normalize a strategy proposal for reuse by callers.
+
+    Inputs: a rule id, market id sequence, and parameter mapping. Output: a dict with
+    canonical ``kind``, valid ``markets``, and normalized ``params``; raises ValueError
+    when the rule, markets, or required strategy settings cannot be used.
+    """
+    if kind not in KINDS:
+        raise ValueError("Unknown bot.")
+    selected = list(dict.fromkeys(m for m in mids if isinstance(m, str) and m in markets.MARKETS and m != "bot")) if isinstance(mids, (list, tuple)) else []
+    if not selected:
+        raise ValueError("Choose at least one available market.")
+    return {"kind": kind, "markets": selected, "params": clean(kind, params)}
+
+
 def backtest(kind, mids, params, count=True):
+    """Run a cached-price backtest.
+
+    Inputs: rule id, market id sequence, parameter mapping, and optional trial-count flag.
+    Output: JSON-safe report dict with normalized params, stats, curve, checks and date range.
+    """
+    normalized = prepare_strategy(kind, mids, params)
+    kind, mids, params = normalized["kind"], normalized["markets"], normalized["params"]
     p, pn, pairs, w, r, turn, start = _run(kind, mids, params)
     close = pn["close"]
     bench_r = None if pn["bench"] is None else pn["bench"].reindex(close.index).ffill().pct_change().fillna(0.0).iloc[start:]
     st = report(r, bench_r, pn["year"], turn, _trials(kind) if count else 1)
     st["cost_drag"] = round(st["turnover"] * p["cost_bps"] / 100, 2)                      # % a year: turnover x one-way cost [17.2]
     checks = scorecard(st, pn["demo"])
-    return {"kind": kind, "name": KINDS[kind]["name"], "params": p, "stats": st, "curve": _curve(r, bench_r), "pairs": pairs, "demo": pn["demo"],
+    return {"kind": kind, "name": KINDS[kind]["name"], "markets": mids, "params": p, "stats": st, "curve": _curve(r, bench_r), "pairs": pairs, "demo": pn["demo"],
             "checks": checks, "qualifies": all(c["pass"] for c in checks), "pit": bool(pn.get("pit")) and kind not in ("basket", "sma_trend"), "pool": close.shape[1],
             "from": r.index[0].strftime("%Y-%m-%d"), "to": r.index[-1].strftime("%Y-%m-%d"), "symbols": close.shape[1],
             "bench": markets.MARKETS[next(m for m in mids if m in markets.MARKETS)]["bench"][0][1]}
+
+
+def summarize_backtest(result):
+    """Return a compact result summary for another agent or UI.
+
+    Input: the dict returned by :func:`backtest`. Output: rule, markets, params, date
+    range, headline metrics, health checks and qualification flag, without curve data.
+    """
+    if not isinstance(result, dict) or not isinstance(result.get("stats"), dict):
+        raise ValueError("A backtest result with stats is required.")
+    stats = result["stats"]
+    return {"kind": result.get("kind"), "name": result.get("name"), "params": result.get("params"),
+            "from": result.get("from"), "to": result.get("to"), "markets": result.get("markets"),
+            "metrics": {k: stats.get(k) for k in ("cagr", "total", "sharpe", "maxdd", "t", "psr", "trials", "fake", "turnover", "cost_drag")},
+            "checks": result.get("checks", []), "qualifies": bool(result.get("qualifies")), "demo": result.get("demo", [])}
 
 
 def compare(mids, params):

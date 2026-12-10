@@ -739,8 +739,8 @@ class Handler(BaseHTTPRequestHandler):
                     if u.path == "/api/bot/replay":            # Backtest, stage 3: the rule traded order by order in NautilusTrader
                         return self._send(200, bots.replay(str(b.get("kind")), mids, b.get("params")))
                     if u.path == "/api/bot/lab":               # queue a recipe or a final test, as an agent's file in the inbox would
-                        lab.submit({"final": b["final"]} if isinstance(b.get("final"), str) else b.get("recipe"))
-                        return self._send(200, lab.status())
+                        queued = lab.submit({"final": b["final"]} if isinstance(b.get("final"), str) else b.get("recipe"))
+                        return self._send(200, dict(lab.status(), queued_id=queued))
                     if u.path == "/api/bot/doombt":            # the four-step overfitting test, in the background
                         if b.get("stop"):
                             doombt.JOB["stop"] = True

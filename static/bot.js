@@ -103,19 +103,30 @@ function drawScreen(r) {
 }
 
 // ---------------------------------------------------------------- Agents (scanner/lab.py): AI agents' hypotheses, each put through DoomBT as it arrives
-let LABT = null, LABSEEN = "";
+let LABT = null, LABSEEN = "", LABLAST = null, LABERRORS = 0;
 async function drawAgent() {
   clearTimeout(LABT);
   const s = await api("/api/bot/lab").catch(() => null);
   if (TAB !== "bbacktest") return;
-  LABT = setTimeout(drawAgent, s && (s.running || s.queued) ? 3000 : 8000);          // live: new ideas and verdicts show up without a reload
-  if (!s || JSON.stringify(s) === LABSEEN) return;
+  if (!s || s.error) {
+    LABERRORS++;
+    const message = `<div class="card"><span class="neg">Agents status unavailable: ${esc(s?.error || "request failed")}</span> <button class="btn sm" id="baRetry">Retry</button></div>`;
+    if (LABLAST) { const box = $("#baError"); if (box) box.innerHTML = message; }
+    else $("#baOut").innerHTML = message;
+    if ($("#baRetry")) $("#baRetry").onclick = drawAgent;
+    LABT = setTimeout(drawAgent, Math.min(60000, 3000 * (2 ** Math.min(LABERRORS, 4))));
+    return;
+  }
+  LABERRORS = 0; LABLAST = s;
+  LABT = setTimeout(drawAgent, s.running || s.queued ? 3000 : 8000);
+  if ($("#baError")) $("#baError").innerHTML = "";
+  if (JSON.stringify(s) === LABSEEN) return;
   LABSEEN = JSON.stringify(s);
   const n2 = v => v == null ? "–" : num(v, 2), pv = v => v == null ? "–" : num(v * 100, 1) + "%", passed = s.runs.filter(r => r.status === "passed"), won = s.runs.filter(r => r.final && r.final.pass);
   const agents = [...new Set(s.runs.map(r => r.agent).filter(Boolean))];
   const state = r => r.final ? (r.final.pass ? '<span class="tag g">Passed the final test</span>' : '<span class="tag r">Failed the final test</span>')
     : r.status === "passed" ? '<span class="tag b">Passed DoomBT</span>' : `<span class="tag r">Failed step ${r.stage}</span>`;
-  $("#baOut").innerHTML = `<div class="card"><h3>Agents <span class="muted">· AI agents propose strategies, DoomBot tests each one as it arrives</span></h3>
+  $("#baOut").innerHTML = `<div id="baError"></div><div id="baDetail"></div><div class="card"><h3>Agents <span class="muted">· AI agents propose strategies, DoomBot tests each one as it arrives</span></h3>
     <div class="mstats">${stat("Hypotheses tested", s.tested, s.running ? `running now: ${esc(s.running)}${s.queued ? `, ${s.queued} waiting` : ""}` : s.queued ? `${s.queued} waiting` : agents.length ? `from ${agents.length} agent${agents.length === 1 ? "" : "s"}` : "none waiting")}${stat("Passed DoomBT", passed.length, "all four steps")}${stat("Passed the final test", won.length, "on bars nothing had seen")}${stat("Final tests left", `${s.slots} of ${s.of}`, `per ${s.days} days`)}</div>
     <p class="hint" style="max-width:none;margin-top:10px"><b>To connect agents:</b> give Claude Cowork, Claude Code or any agent that can write files access to the folder <code>${esc(s.folder)}</code> inside DoomTerminal (that folder only: an agent needs nothing else here), and tell it: <code>Read AGENT.md, then research trading strategies with DoomBot.</code> Several can work at once: each signs its recipes, reads what the others found, and builds on it. They write recipe files into <code>inbox/</code> and read verdicts from <code>outbox/</code>; none of them runs code here or needs a key.</p>
     <p class="hint" style="max-width:none">Every recipe goes through DoomBT on the history <b>without its newest ${num(s.hold * 100, 0)}% of bars</b>. Those are locked until a recipe that passed is sent for its one final test, and only ${s.of} final tests run per ${s.days} days, so agents that keep trying cannot fit the test data. Click a hypothesis to run the whole pipeline on it below.</p>
@@ -127,8 +138,19 @@ async function drawAgent() {
   $$("#baOut [data-run]").forEach(tr => tr.onclick = async e => {
     if (e.target.closest("button")) return;
     const rec = s.runs.find(r => r.id === tr.dataset.run), full = await api("/api/bot/lab?id=" + encodeURIComponent(rec.id)).catch(() => null);
-    if (!full || full.error || TAB !== "bbacktest") return toast("That run's details are not on disk any more.");
-    Object.assign(CFG, {kind: rec.kind, markets: rec.markets}); ((CFG.params ||= {})[rec.kind] = Object.assign({}, rec.params, rec.best)); save(); drawCfg();          // the settings card now shows this hypothesis
+    if (!full || full.error) return toast("Run details unavailable: the full run record could not be loaded.");
+    const required = ["kind", "markets", "params", "sweep", "symbols", "bars", "from", "to", "checks", "insample", "walk", "resolution"];
+    const missing = required.find(k => full[k] == null);
+    if (missing) { $("#baDetail").innerHTML = `<div class="card"><span class="neg">Run ${esc(rec.id)} is incomplete: field '${esc(missing)}' is unavailable.</span></div>`; return; }
+    if (!rec.best || typeof rec.best !== "object" || !rec.kind || !Array.isArray(rec.markets)) { $("#baDetail").innerHTML = `<div class="card"><span class="neg">Run ${esc(rec.id)} is incomplete: field 'best' or recipe metadata is unavailable.</span></div>`; return; }
+    const labels = x => Object.entries(x || {}).map(([k,v]) => `${esc(INFO.labels[k] || k)}: ${esc(v)}`).join(" · ") || "–";
+    $("#baDetail").innerHTML = `<div class="card"><h3>Run evidence · ${esc(rec.id)}</h3><div class="kv">
+      <span>Strategy settings</span><span>${labels(full.params)}</span><span>Best settings</span><span>${labels(rec.best)}</span><span>Sweep</span><span>${full.sweep.map(x => `${esc(x.p)} ${esc(x.lo)}–${esc(x.hi)} (${esc(x.steps)} values)`).join(" · ") || "–"}</span>
+      <span>Coverage</span><span>${num(full.symbols,0)} symbols · ${num(full.bars,0)} bars · ${esc(full.from)} to ${esc(full.to)}</span><span>Source</span><span>${full.demo?.length ? `Demo: ${full.demo.map(esc).join(", ")}` : "Cached market data"}</span>
+      ${full.checks.map((c,i) => `<span>Check ${i+1}: ${esc(c.name || "")}</span><span>${c.pass ? "Pass" : "Fail"}${c.detail ? ` · ${esc(c.detail)}` : ""}</span>`).join("")}
+      <span>Shuffle resolution</span><span>${num(full.resolution?.permutations,0)} permutations · smallest p ${num(full.resolution?.minimum_p,4)} · in-sample ${num(full.resolution?.in_comparisons,0)} exact comparisons, α ${num(full.resolution?.alpha_in * 100,1)}% · walk-forward ${num(full.resolution?.walk_comparisons,0)} exact comparisons, α ${num(full.resolution?.alpha_walk * 100,1)}%</span>
+      <span>Final test</span><span>${rec.final ? `${num(rec.final.bars,0)} bars (${esc(rec.final.from)} to ${esc(rec.final.to)}); ${num(rec.final.permutations,0)} permutations, smallest p ${num(rec.final.minimum_p,4)}, ${num(rec.final.comparisons,0)} exact comparisons; allocated α ${num(rec.final.mark * 100,2)}% of shared ${num(rec.final.alpha_total * 100,1)}% across ${num(rec.final.slots_in_allocation,0)} recent attempt(s); ${rec.final.pass ? "passed" : "failed"}` : `One sample of the locked newest ${num((LABLAST?.hold || 0.15)*100,0)}% of bars; ${num(full.resolution?.permutations,0)} permutations per final test; shared α ${num((full.resolution?.final_alpha_total || .05)*100,1)}% allocated across up to ${num(full.resolution?.final_slots || 5,0)} recent attempts.`}</span></div></div>`;
+    Object.assign(CFG, {kind: rec.kind, markets: rec.markets}); ((CFG.params ||= {})[rec.kind] = Object.assign({}, full.params, rec.best)); save(); drawCfg();
     drawDoom(full); stage($("#bxOut"), 1, "DoomBT", `is it real? · hypothesis ${esc(rec.id)}, on the history without its locked bars`);
     $("#bxOut").scrollIntoView({behavior: "smooth", block: "start"});
     stages23(body(), rec.status === "passed");
@@ -137,7 +159,7 @@ async function drawAgent() {
 }
 
 // ---------------------------------------------------------------- The pipeline: DoomBT -> backtest report -> NautilusTrader
-let CHAIN = null;                                    // the request of a pipeline started on this page: stages 2 and 3 follow its DoomBT
+let CHAIN = null;                                    // the request started here continues through stages 2 and 3 during tab navigation
 const stage = (el, n, title, sub) => el.insertAdjacentHTML("afterbegin", `<h3 style="margin:20px 2px 8px">Stage ${n} · ${title} <span class="muted">· ${sub}</span></h3>`);
 async function runPipeline() {
   if (PIPELINE_BUSY) return;
@@ -156,14 +178,12 @@ async function stages23(b, real) {                   // the report, then Nautilu
   $("#botRun").disabled = true; $("#bnOut").innerHTML = "";
   $("#bbOut").innerHTML = `<div class="card muted">Stage 2: writing the backtest report…</div>`;
   const r = await api("/api/bot/backtest", b).catch(e => ({error: String(e)}));
-  if (TAB !== "bbacktest") return;
   if (r.error) $("#bbOut").innerHTML = `<div class="card"><span class="neg">${esc(r.error)}</span></div>`;
   else { drawBacktest(r); stage($("#bbOut"), 2, "Backtest report", "what holding it would have been like, on the whole history" + warn); }
   if (!r.error && !INFO.nautilus.installed) { $("#bnOut").innerHTML = `<div class="card"><p style="max-width:none">NautilusTrader is not installed in this app's environment, so stage 3 was skipped. <code>python3 run.py</code> installs it when it starts (it needs Python 3.12 or newer and is a large download). By hand: <code>.venv/bin/pip install nautilus_trader</code>, then start the app again.</p></div>`; stage($("#bnOut"), 3, "NautilusTrader", "does it survive real orders?"); }
   else if (!r.error) {
     $("#bnOut").innerHTML = `<div class="card muted">Stage 3: NautilusTrader is trading it order by order… (up to a minute or two on a long history)</div>`;
     const n = await api("/api/bot/replay", b).catch(e => ({error: String(e)}));
-    if (TAB !== "bbacktest") return;
     if (n.error) $("#bnOut").innerHTML = `<div class="card"><span class="neg">${esc(n.error)}</span></div>`; else drawReplay(n);
     stage($("#bnOut"), 3, "NautilusTrader", "does it survive real orders?");
   }
