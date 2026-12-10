@@ -23,7 +23,6 @@ const usd0 = v => v == null ? "–" : (v < 0 ? "−$" : "$") + num(Math.abs(v), 
 const badge = (txt, cls) => cls ? `<span class="badge ${cls}">${esc(txt)}</span>` : esc(txt);
 // the market picked in the Markets menu (scanner/markets.py), from /api/market.js
 const MKT = window.MKT || {id: "us", name: "US Stock Market", stocks: true, tabs: null, bench: [], source: "Yahoo Finance", unit: "shares", all: []};
-if (MKT.tabs && !MKT.tabs.includes("agents")) MKT.tabs = [...MKT.tabs, "agents"];          // AI Agents work across markets: every market shows the tab
 const NOUN = MKT.stocks ? "stocks" : "symbols", US = MKT.id === "us", PRE = "ss2_" + (US ? "" : MKT.id + "_");          // each market remembers its own filters and tab
 // prices: 2 decimals for stocks; more for currency pairs and small coins
 const px = x => x == null || isNaN(x) ? "–" : num(x, MKT.stocks || Math.abs(x) >= 10 ? 2 : Math.abs(x) >= 0.01 ? 4 : 8);
@@ -65,7 +64,8 @@ if (S.view !== "ranks" && S.view !== "stage") S.view = "ranks";
 // ------------------------------------------------------------------ tabs
 $$(".tabs button").forEach(b => b.onclick = () => b.dataset.href ? (location.href = b.dataset.href) : showTab(b.dataset.tab));
 function showTab(t) {
-  if (!$("#tab-" + t) || (MKT.tabs && t !== "settings" && !MKT.tabs.includes(t))) t = (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens";
+  t = window.TAB_VISIBILITY.resolveTab(t, MKT.id, (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens");
+  if (!$("#tab-" + t) || (MKT.tabs && t !== "settings" && !MKT.tabs.includes(t) && !(t === "agents" && window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id)))) t = (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens";
   $$(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   $$(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
   store.set("tab", t);
@@ -451,7 +451,9 @@ async function loadSettings() {
   $("#demoBar").hidden = !s.mock || MKT.bot; $("#demoBar").style.display = s.mock && !MKT.bot ? "flex" : "none";
   $("#btnGoLive").hidden = !s.auto_demo; $("#btnGoQuick").hidden = !s.auto_demo || !US; if (s.mock && !s.auto_demo) $("#demoMsg").textContent = "Started with SCANNER_MOCK=1: start the app without it for real data.";
 }
-function applyTabs(off) { $$(".tabs button[data-tab]").forEach(b => { if (b.dataset.tab !== "settings") b.hidden = off.includes(b.dataset.tab) || (MKT.tabs && !MKT.tabs.includes(b.dataset.tab)); });
+function applyTabs(off) { $$(".tabs button[data-tab]").forEach(b => { if (b.dataset.tab !== "settings") b.hidden = (b.dataset.tab === "agents" && !window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id)) || off.includes(b.dataset.tab) || (MKT.tabs && !MKT.tabs.includes(b.dataset.tab) && !(b.dataset.tab === "agents" && window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id))); });
+  const agentsVisible = window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id);
+  const agentsPanel = $("#tab-agents"); agentsPanel.hidden = !agentsVisible; agentsPanel.style.display = agentsVisible ? "" : "none";
   $$("#s_tabs input").forEach(c => c.closest("label").hidden = MKT.tabs && !MKT.tabs.includes(c.dataset.tab)); }
 $$("#s_tabs input").forEach(c => c.onchange = async () => { const off = $$("#s_tabs input").filter(x => !x.checked).map(x => x.dataset.tab); applyTabs(off); await api("/api/settings", {tabs_off: off}); });
 $("#btnSaveSettings").onclick = async () => {

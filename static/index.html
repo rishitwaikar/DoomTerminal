@@ -66,7 +66,7 @@ window.addEventListener("error", function (e) {
   <button role="tab" data-tab="market">Market</button>
   <button role="tab" data-tab="bbacktest" title="AI agents' hypotheses, and the pipeline: DoomBT, the backtest report, NautilusTrader">Backtest</button>
   <button role="tab" data-tab="bscreens">Screens</button>
-  <button role="tab" data-tab="agents" title="AI agents run one pipeline: gather, find, strategy, backtest, portfolio, live (orders only after you confirm)">AI Agents</button>
+  <button role="tab" data-tab="agents" hidden title="AI agents run one pipeline: gather, find, strategy, backtest, portfolio, live (orders only after you confirm)">AI Agents</button>
   <button role="tab" data-tab="blive" title="Orders worked out from a strategy, checked against your guard rails, sent only when you approve them">Live trader</button>
   <button role="tab" data-tab="bflows" title="Outside series logged once a day (ships through chokepoints, aircraft in the air, news volume...) and the globe">Flows</button>
   <button role="tab" data-tab="calendar">Calendar</button>
@@ -134,7 +134,7 @@ window.addEventListener("error", function (e) {
 
   <!-- ================= BOT market: Screens, Backtest, DoomBT (static/bot.js, scanner/bots.py) ================= -->
   <section id="tab-bscreens" class="tab"><div class="card" id="botCfg"></div><div id="bsOut"></div></section>
-  <section id="tab-agents" class="tab"><div class="card"><h3>AI Agents <span class="muted">· gather, find, strategy, backtest, portfolio, live</span></h3>
+  <section id="tab-agents" class="tab" hidden><div class="card"><h3>AI Agents <span class="muted">· gather, find, strategy, backtest, portfolio, live</span></h3>
     <p class="hint">Pick a market and a goal. The run stops at a live proposal: nothing is sent until you press Confirm. Try it on a paper or test account first.</p>
     <div class="btns" style="flex-wrap:wrap;align-items:center"><select id="agMarket"></select><select id="agGoal"><option value="value">Value ideas</option><option value="screens">Screens</option></select><button class="btn primary" id="agStart">Start run</button><span id="agMsg"></span></div></div><div id="agOut"></div></section>
   <section id="tab-blive" class="tab"><div id="blOut"></div></section>
@@ -420,6 +420,7 @@ window.addEventListener("error", function (e) {
 <div id="toast" class="toast" hidden></div>
 
 <script src="/api/market.js"></script>
+<script src="/static/tab-visibility.js"></script>
 <script src="/static/options.js"></script>
 <script src="/static/deschart.js"></script>
 <script src="/static/app.js"></script>
