@@ -20,7 +20,7 @@ It only listens on `127.0.0.1`. Nothing in it can place a trade.
 | **Market breadth** | **Commodities** | **Portfolio hedging** |
 | ![Market](docs/market.png) | ![Commodities](docs/commodities.png) | ![Portfolio](docs/portfolio.png) |
 
-*These screenshots show the built-in demo data (`SCANNER_MOCK=1`): made-up companies and prices. The Television one below is a real scan.*
+*These screenshots show the built-in demo data (`SCANNER_MOCK=1`): made-up companies and prices. The Television one below is a real scan. The tabs live in a left column that slides away, so most screenshots show the page alone.*
 
 ## New: Television, answers as pages with charts
 
@@ -108,7 +108,7 @@ Adding your own (another exchange, a watchlist, another crypto venue) is one ent
 
 ## DoomBot
 
-![DoomBot's Backtest tab: the agents' board and the pipeline settings](docs/agent.png)
+![DoomBot's Backtest tab: the rule, its markets and the pipeline settings](docs/agent.png)
 
 The 🤖 button at the top of the left column opens DoomBot (press it again to go back to your market). It runs rule-based strategies
 on the daily prices of the markets you tick. **All backtesting lives here**, so every strategy from every market faces
@@ -135,7 +135,7 @@ rough markets alike.
 
 ![Compare the rules: how alike their daily results are, and what a mix would have done](docs/compare.png)
 
-**Agents.** The top of the Backtest tab is a live board of hypotheses from AI agents. Give Claude Cowork,
+**Agents.** AI agents can propose and test hypotheses through a folder; the page has no board for them. Give Claude Cowork,
 Claude Code or any agent that can write files access to the folder `data/bot/lab/` (that folder only) and tell it to read
 `AGENT.md` there (a copy of [`docs/AGENT.md`](docs/AGENT.md)). Several can work at
 once: each signs its recipes, reads what the others found and builds on it. A recipe is a small file (an idea, one rule,

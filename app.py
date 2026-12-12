@@ -279,6 +279,8 @@ def restart(drop=()):
         drop = tuple(drop) + ("SCANNER_MOCK",)
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["NO_BROWSER"] = "1"                            # the page is already open
+    doomai.stop()                                    # an agent started by this copy would outlive it otherwise
+    doomai.task_stop()
     def again():
         # Sockets and cache files the libraries opened would otherwise pile up in the new copy, restart after restart. They are marked
         # to close at the switch, not closed here: macOS guards some descriptors its own libraries open (after any network call),

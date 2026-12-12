@@ -25,4 +25,4 @@ Run first: `python3 -m unittest discover -s tests -t .`, `node tests/stress/fron
 ## Known and not fixed
 - DoomBT is about 3 times slower on the point-in-time universe.
 - Background tasks are forgotten when the app restarts.
-- Most screenshots in `docs/` still show the old top tab bar.
+- [ ] With the app running on real data: open every tab in every market and watch for the red "Page error" bar (the built-in browser could not reach the running app on 12 Dec, so this was only done on demo data).
