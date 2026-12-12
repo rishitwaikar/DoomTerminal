@@ -51,7 +51,7 @@ class BackendSurfaceTests(unittest.TestCase):
         gets = set(re.findall(r'u\.path\s*==\s*"([^\"]+)"', source[:source.index("    def do_POST")]))
         posts = set(re.findall(r'u\.path\s*==\s*"([^\"]+)"', source[source.index("    def do_POST"):source.index("    def _stock")]))
         gets.update(("/", "/index.html", "/notes", "/notes/", "/api/value", "/api/value/backtest", "/api/value/analyze", "/api/value/screen"))
-        posts.update(("/api/value", "/api/value/backtest", "/api/value/analyze", "/api/value/screen", "/api/agents/start", "/api/agents/confirm", "/api/agents/cancel"))
+        posts.update(("/api/value", "/api/value/backtest", "/api/value/analyze", "/api/value/screen"))
         self.assertTrue(gets)
         self.assertTrue(posts)
         # A valid local request to an unknown path must be handled in-process, not

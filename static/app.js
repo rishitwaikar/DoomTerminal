@@ -63,9 +63,25 @@ if (S.view !== "ranks" && S.view !== "stage") S.view = "ranks";
 
 // ------------------------------------------------------------------ tabs
 $$(".tabs button").forEach(b => b.onclick = () => b.dataset.href ? (location.href = b.dataset.href) : showTab(b.dataset.tab));
+// Markets with a Value tab have no Search tab: one-ticker research is part of Value's ticker lookup, which sits first on that tab.
+const SEARCH_IN_VALUE = !!(MKT.tabs && MKT.tabs.includes("value") && !MKT.tabs.includes("search"));
+if (SEARCH_IN_VALUE) {
+  const card = $("#rsForm").closest(".card"), tab = $("#tab-value");
+  if (MKT.id === "us") {                             // US has its own lookup box (static/value.js): research joins it, the Search box goes
+    const look = $("#vlForm").closest(".card");
+    look.querySelector("h3").innerHTML = 'Ticker lookup <span class="muted">· cash flow, intrinsic value, financials, estimates, headlines, short interest and holders for one US stock</span>';
+    for (const id of ["#rsRefresh", "#rsChart", "#rsInfo"]) $("#vlForm").appendChild($(id));
+    card.hidden = true;
+    tab.prepend(look, $("#vlOut"), $("#rsOut"));
+  } else {                                           // other stock markets: the Search box is the ticker lookup
+    card.insertAdjacentHTML("afterbegin", '<h3>Ticker lookup <span class="muted">· financials, estimates, headlines, short interest, holders and analyst changes for one ticker</span></h3>');
+    tab.prepend(card, $("#rsOut"));
+  }
+}
 function showTab(t) {
-  t = window.TAB_VISIBILITY.resolveTab(t, MKT.id, (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens");
-  if (!$("#tab-" + t) || (MKT.tabs && t !== "settings" && !MKT.tabs.includes(t) && !(t === "agents" && window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id)))) t = (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens";
+  const research = t === "search" && SEARCH_IN_VALUE;
+  if (research) t = "value";
+  if (!$("#tab-" + t) || (MKT.tabs && t !== "settings" && !MKT.tabs.includes(t))) t = (MKT.tabs || []).find(x => x !== "notes" && $("#tab-" + x)) || "screens";
   $$(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
   $$(".tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + t));
   store.set("tab", t);
@@ -73,14 +89,15 @@ function showTab(t) {
   if (t === "insiders") loadInsiders();
   if (t === "value") window.VALUE?.show();
   if (t === "obb") window.OBBTAB?.show();
+  if (t === "doomai") window.DOOMAI?.show();
   if (t === "vol") window.VOLTAB?.show();
   if (t === "tv") window.TVTAB?.show();
   if (t === "screens" || t === "settings") tvState();      // Television may have been started or stopped since the page loaded
   if (t === "credit") loadCredit();
   if (t === "portfolio") loadPortfolio();
   if (t === "calendar" && !CALDATA) loadCalendar();
-  if (t === "agents") window.AGENTSTAB?.show(); else window.AGENTSTAB?.hide();
   if (MKT.bot && t !== "settings" && t !== "tv") window.BOT?.show(t);          // DoomBot tabs (bot.js)
+  if (research) window.scrollTo(0, 0);              // the ticker lookup is the first thing on Value
 }
 window.showTab = showTab;
 
@@ -440,7 +457,7 @@ async function loadSettings() {
   $("#s_ai_provider").innerHTML = Object.entries(s.ai_providers).map(([k, l]) => `<option value="${k}"${k === s.ai_provider ? " selected" : ""}>${esc(l)}</option>`).join("");
   $("#s_ai_model").value = s.ai_model || ""; $("#s_ai_base_url").value = s.ai_base_url || ""; $("#s_ai_api_key").value = "";
   $("#aiBaseWrap").hidden = s.ai_provider !== "openai";
-  $("#aiState").textContent = s.ai_api_key_set ? `· key saved (${s.ai_api_key_hint})` : "· no key";
+  $("#aiState").textContent = s.ai_api_key_set ? `· key saved (${s.ai_api_key_hint})` : s.ai_agent ? `· no key needed: ${s.ai_agent} on this computer answers` : "· no key, and no AI agent found on this computer";
   $("#s_data_source").value = s.data_source || "yahoo"; $("#s_openbb_provider").value = s.openbb_provider || "";
   $("#s_edgar_identity").value = s.edgar_identity || ""; $("#edgarState").textContent = s.edgar ? (s.edgar.installed ? (s.edgar.on ? `· on (edgartools ${s.edgar.version})` : "· off: type it to switch on") : "· edgartools is not installed: run python3 run.py") : "";
   $("#s_fred_api_key").value = ""; $("#fredState").textContent = s.fred_api_key_set ? `· saved (${s.fred_api_key_hint})` : "· none";
@@ -451,9 +468,7 @@ async function loadSettings() {
   $("#demoBar").hidden = !s.mock || MKT.bot; $("#demoBar").style.display = s.mock && !MKT.bot ? "flex" : "none";
   $("#btnGoLive").hidden = !s.auto_demo; $("#btnGoQuick").hidden = !s.auto_demo || !US; if (s.mock && !s.auto_demo) $("#demoMsg").textContent = "Started with SCANNER_MOCK=1: start the app without it for real data.";
 }
-function applyTabs(off) { $$(".tabs button[data-tab]").forEach(b => { if (b.dataset.tab !== "settings") b.hidden = (b.dataset.tab === "agents" && !window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id)) || off.includes(b.dataset.tab) || (MKT.tabs && !MKT.tabs.includes(b.dataset.tab) && !(b.dataset.tab === "agents" && window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id))); });
-  const agentsVisible = window.TAB_VISIBILITY.isAgentsTabVisible(MKT.id);
-  const agentsPanel = $("#tab-agents"); agentsPanel.hidden = !agentsVisible; agentsPanel.style.display = agentsVisible ? "" : "none";
+function applyTabs(off) { $$(".tabs button[data-tab]").forEach(b => { if (b.dataset.tab !== "settings") b.hidden = off.includes(b.dataset.tab) || (MKT.tabs && !MKT.tabs.includes(b.dataset.tab)); });
   $$("#s_tabs input").forEach(c => c.closest("label").hidden = MKT.tabs && !MKT.tabs.includes(c.dataset.tab)); }
 $$("#s_tabs input").forEach(c => c.onchange = async () => { const off = $$("#s_tabs input").filter(x => !x.checked).map(x => x.dataset.tab); applyTabs(off); await api("/api/settings", {tabs_off: off}); });
 $("#btnSaveSettings").onclick = async () => {
@@ -566,6 +581,7 @@ $("#rsForm").onsubmit = e => { e.preventDefault(); runResearch($("#rsTicker").va
 $("#rsRefresh").onclick = () => runResearch($("#rsTicker").value, true);
 $("#rsChart").onclick = () => { const t = $("#rsTicker").value.trim().toUpperCase(); if (t) openDrawer(t); };
 async function runResearch(t, refresh) {
+  if (SEARCH_IN_VALUE && MKT.id === "us" && !refresh) window.VALUE?.lookup?.(t);          // the value half of the same lookup
   t = String(t || "").trim().toUpperCase(); if (!t) return;
   $("#rsTicker").value = t; $("#rsInfo").textContent = MKT.stocks ? "Loading… (about 12–15 requests the first time)" : "Loading…"; $("#rsOut").innerHTML = "";
   try { RES = await api("/api/research", {ticker: t, refresh: !!refresh}); } catch (e) { $("#rsInfo").textContent = "Failed: " + e; return; }
@@ -985,5 +1001,5 @@ syncFilters();
   showTab(q.get("tab") || store.get("tab", "screens"));
   if (q.get("t")) runResearch(q.get("t"));
 })();
-window.APP = {$, $$, api, esc, num, pct, plot, stat, toast, MKT};
+window.APP = {$, $$, api, esc, num, pct, plot, stat, toast, MKT, research: SEARCH_IN_VALUE ? runResearch : null};
 })();

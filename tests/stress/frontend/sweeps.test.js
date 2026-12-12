@@ -9,7 +9,7 @@ const D = require("./defects.js"), {explore, trial, problems, mutants, put} = re
 const {bootApp} = require("./harness.js");
 const STATIC = path.join(__dirname, "..", "..", "..", "static");
 const known = p => D.some(d => d.match.test(p));
-const OUT = {value: "#valOut", live: "#blOut", agents: "#agOut", flows: "#bfRows", obb: "#obbRes", vol: "#volOut", tv: "#tvOff", options: "#dzBody", credit: "#crGauges", portfolio: "#pfOut", calendar: "#calInfo", insiders: "#insStatus"};
+const OUT = {value: "#valOut", live: "#blOut", flows: "#bfRows", obb: "#obbRes", vol: "#volOut", tv: "#tvOff", options: "#dzBody", credit: "#crGauges", portfolio: "#pfOut", calendar: "#calInfo", insiders: "#insStatus"};
 const run = (sc, o = {}) => trial({market: o.market || sc.market, routes: o.routes || sc.fixtures, drive: sc.drive, files: sc.files, boot: {pre: sc.pre, theme: o.theme, lists: sc.lists}});
 
 test("every tab scenario draws something and raises nothing when the server is healthy", async () => {
@@ -54,42 +54,7 @@ test("the theme picker shows the saved theme, falls back to evil, and saving one
   }
 });
 
-// ---- AI Agents tab: only under Doombot ----
 const MARKETS = ["us", "uk", "india", "crypto", "commodities", "forex", "bot"];
-function tabButtons(names) { const b = names.map(t => ({dataset: {tab: t}, hidden: false, classList: {toggle() {}}})); return () => b; }
-async function boot(id, tabs) {
-  const btns = tabButtons(["screens", "agents", "settings", "value"]); const calls = {show: 0, hide: 0};
-  const env = await bootApp({MKT: mk({id, bot: id === "bot", tabs: id === "bot" ? null : tabs, stocks: id !== "bot"}), lists: {".tabs button[data-tab]": btns, ".tabs button": btns}, routes: {"/api/settings": {profiles: {}, profile: "", ai_providers: {}, telegram: {}, tabs_off: []}}});
-  env.btns = btns(); env.calls = calls; env.ctx.window.AGENTSTAB = {show: () => calls.show++, hide: () => calls.hide++}; return env;
-}
-test("AI Agents button and panel are visible under Doombot only, even if a market's tab list names agents", async () => {
-  for (const id of MARKETS) for (const tabs of [["screens", "value"], ["screens", "agents", "value"]]) {
-    const env = await boot(id, tabs), btn = env.btns.find(b => b.dataset.tab === "agents"), panel = env.sel("#tab-agents");
-    assert.equal(!!btn.hidden, id !== "bot", `${id} button`); assert.equal(!!panel.hidden, id !== "bot", `${id} panel`); assert.equal(panel.style.display, id === "bot" ? "" : "none", `${id} display`);
-    assert.deepEqual(env.errs.concat(env.uncaught.map(String)), [], id); env.dispose();
-  }
-});
-test("opening agents under another market falls back and never starts the agents poll; under Doombot it opens", async () => {
-  for (const id of MARKETS) {
-    const env = await boot(id, ["screens", "agents"]); env.calls.show = 0; env.ctx.window.showTab("agents"); await env.flush();
-    assert.equal(env.calls.show, id === "bot" ? 1 : 0, id); env.dispose();
-  }
-});
-test("the AI Agents script loads and draws a run under every market (hidden, but harmless)", async () => {
-  for (const id of MARKETS) assert.deepEqual(problems(await run(S.agents, {market: mk({id, bot: id === "bot", tabs: null})})), [], id);
-});
-test("AI Agents: hostile run text is escaped and an unreachable server leaves the buttons usable", async () => {
-  const X = '<i id="xss">', run0 = JSON.parse(JSON.stringify(require("./scenarios.js").RUN));
-  run0.id = X; run0.error = X; run0.market = X; run0.stages.find.output.candidates = [X]; run0.stages.live.output.batch.orders[0].sym = X;
-  const r = await run(S.agents, {routes: {"/api/agents/start": run0, ["/api/agents/state?id=" + encodeURIComponent(X)]: run0}});
-  assert.ok(!r.symptoms.some(s => /unescaped/.test(s)), r.symptoms.join());
-  const env = (await trial({market: BOT, files: S.agents.files, routes: {"/api/agents/start": new Error("down")}, drive: async e => { active(e, "#tab-agents"); await press(e, "#agStart"); }})).env;
-  assert.equal(env.sel("#agStart").disabled, false); assert.match(env.sel("#agMsg").innerHTML, /down/);
-});
-test("AI Agents: Start, Confirm and Cancel call the agents endpoints once each", async () => {
-  const r = await run(S.agents), paths = r.env.fetchLog.map(([p]) => p).filter(p => p.startsWith("/api/agents"));
-  for (const p of ["/api/agents/start", "/api/agents/confirm", "/api/agents/cancel"]) assert.equal(paths.filter(x => x === p).length, 1, p);
-});
 
 // ---- Backtest tab without the Agents section ----
 test("the backtest tab has no Agents section in the page or in what bot.js draws and fetches", async () => {
@@ -154,8 +119,8 @@ test("Live Trader: a cleared batch (no orders) and orders with NaN or huge amoun
 // ---- rapid switching ----
 test("2000 rapid tab switches across every tab, with every script loaded, leave no errors and few timers", async () => {
   const env = await bootApp({MKT: BOT, routes: Object.assign({}, ...Object.values(S).map(s => s.fixtures), {"/api/bot/info": INFO, "/api/bot/doombt": {running: false, result: null}, "/api/bot/lab": {runs: []}})});
-  for (const f of ["tab-visibility.js", "bot.js", "live.js", "flows.js", "value.js", "agents.js", "obb.js", "vol.js", "tv.js", "options.js", "deschart.js"]) { try { env.runFile(f); } catch (e) { assert.fail(f + " " + e); } }
-  const tabs = ["screens", "market", "insiders", "credit", "portfolio", "calendar", "bbacktest", "blive", "bflows", "agents", "value", "obb", "vol", "tv", "settings"];
+  for (const f of ["bot.js", "live.js", "flows.js", "value.js", "obb.js", "vol.js", "tv.js", "options.js", "deschart.js"]) { try { env.runFile(f); } catch (e) { assert.fail(f + " " + e); } }
+  const tabs = ["screens", "market", "insiders", "credit", "portfolio", "calendar", "bbacktest", "blive", "bflows", "value", "obb", "vol", "tv", "settings"];
   for (let i = 0; i < 2000; i++) env.ctx.window.showTab(tabs[i % tabs.length]);
   await env.flush(); assert.deepEqual(env.uncaught.map(String), []); assert.ok(env.timers.size < 40, "timers " + env.timers.size); env.dispose();
 });
@@ -166,7 +131,7 @@ test("50 rapid market switches send 50 requests and never throw; an error reply 
 });
 
 // ---- coverage: every script under static/ loads, and the scenarios above exercise it ----
-const COVERED = {"agents.js": "agents", "app.js": "every test (bootApp)", "bot.js": "bot.test.js + backtest test", "deschart.js": "options", "flows.js": "flows", "live.js": "live + batch tests", "obb.js": "obb, vol", "options.js": "options", "tab-visibility.js": "tab-visibility.test.js + agents visibility", "tv.js": "tv", "value.js": "value", "vol.js": "vol"};
+const COVERED = {"app.js": "every test (bootApp)", "bot.js": "bot.test.js + backtest test", "deschart.js": "options", "doomai.js": "doomai.test.js", "flows.js": "flows", "live.js": "live + batch tests", "obb.js": "obb, vol", "options.js": "options", "side.js": "this test (it only moves elements)", "tv.js": "tv", "value.js": "value", "vol.js": "vol"};
 test("every script under static/ is loaded by the suite", async () => {
   const files = fs.readdirSync(STATIC).filter(f => f.endsWith(".js")).sort();
   assert.deepEqual(files, Object.keys(COVERED).sort(), "a script was added or removed under static/: give it a stress test");

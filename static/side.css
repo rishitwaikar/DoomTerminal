@@ -1,0 +1,31 @@
+/* Left column (static/side.js): market, Settings, DoomBot, the tabs and the scan controls. It slides away when the mouse leaves it. */
+#side{position:fixed;left:0;top:0;bottom:0;width:236px;z-index:50;display:flex;flex-direction:column;gap:12px;padding:12px 10px;overflow-y:auto;
+  background:var(--surface,#111);border-right:1px solid var(--line);transform:translateX(-100%);transition:transform .18s ease;visibility:hidden}
+#side.open{transform:none;visibility:visible;box-shadow:8px 0 30px rgba(0,0,0,.35)}
+@media (prefers-reduced-motion:reduce){#side{transition:none}}
+#sideHot{position:fixed;left:0;top:0;z-index:49;width:30px;height:30px;padding:0;border:1px solid var(--line);border-left:0;border-top:0;background:var(--surface,#111);color:var(--ink-2);cursor:pointer;font-size:15px;line-height:1}
+#sideHot:hover,#sideHot:focus-visible{color:var(--ink);border-color:var(--accent)}
+#sideHot::after{content:"";position:fixed;left:0;top:30px;bottom:0;width:8px}          /* the whole left edge brings the column back */
+.side-head{display:flex;gap:6px;align-items:center}
+.side-head select{flex:1;min-width:0;font-weight:600;margin:0 !important}
+.side-head button{border:1px solid var(--line) !important;background:none !important;color:var(--ink-2) !important;border-radius:8px;width:34px;height:34px;padding:0 !important;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;font-size:17px;flex:none;margin:0 !important}
+.side-head button:hover,.side-head button.active,.side-head button.primary{color:var(--ink) !important;border-color:var(--accent) !important}
+#side .tabs{display:flex;flex-direction:column;align-items:stretch;gap:4px;position:static !important;top:auto !important;padding:0 !important;border:0 !important;background:none !important;
+  backdrop-filter:none !important;overflow:visible}
+#side .tabs button{text-align:left;width:100%;white-space:nowrap;border-right:0 !important}
+#side .tabs button[hidden]{display:none !important}
+#side .top{position:static !important;display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:auto;padding:10px 0 0 !important;background:none !important;
+  border:0 !important;border-top:1px solid var(--line) !important;backdrop-filter:none !important}
+#side .brand h1{font-size:14px;margin:0}
+#side .sub{white-space:normal}
+#side .scanbox{margin-left:0;flex-direction:column;align-items:stretch;gap:8px}
+#side .btns{display:flex;flex-direction:column;gap:6px}
+#side .progress{min-width:0}
+body.has-side main{padding-top:14px}
+body.has-side #demoBar{padding-left:40px}
+.filt-arrow{border:0;background:none;color:var(--ink-2);cursor:pointer;padding:2px 4px;margin:0 0 8px;font-size:12.5px;font-weight:600}
+.filt-arrow:hover,.filt-arrow:focus-visible{color:var(--ink)}
+body.filt-off #presets,body.filt-off #filters,body.filt-off #tab-screens .toolbar{display:none !important}
+#side .tabs #sideFilters{width:auto;margin:-2px 0 2px 18px;padding:5px 12px;font-size:12.5px;color:var(--ink-2)}
+body.has-side #tab-screens .filt-arrow{margin-left:30px}          /* clear of the ☰ button in the corner */

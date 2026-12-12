@@ -22,18 +22,20 @@ async function show() {
   }
   if (t.link && t.link !== LINK) { LINK = t.link; frame.src = t.link; $("#tvOpen").href = t.link; }       // the link carries the token; it never leaves this computer
 }
-function say(who, text, cls = "") { const log = $("#tvLog"); log.hidden = false; log.insertAdjacentHTML("beforeend", `<div class="${cls}" style="margin:6px 0;white-space:pre-wrap"><b>${who}:</b> ${esc(text)}</div>`); log.scrollTop = log.scrollHeight; }
+function say(who, text, cls = "", rich = false) { const log = $("#tvLog"), md = rich && window.DOOMAI?.md; log.hidden = false;       // answers are markdown: drawn by DoomAI's renderer, which escapes first
+  log.insertAdjacentHTML("beforeend", `<div class="${cls}" style="margin:6px 0;${md ? "" : "white-space:pre-wrap"}"><b>${who}:</b> ${md ? md(text) : esc(text)}</div>`); log.scrollTop = log.scrollHeight; }
 async function ask() {
   const q = $("#tvQ").value.trim(); if (!q) return;
   $("#tvQ").value = ""; $("#tvAsk").disabled = true; say("You", q);
-  const r = await api("/api/notes/ask", {q, history: HIST.slice(-8), notes: $("#tvNotes").checked, scanner: $("#tvScan").checked, web: $("#tvWeb").checked}).catch(e => ({error: String(e)})) || {error: "The assistant sent no answer."};
+  const r = await api("/api/notes/ask", {q, history: HIST.slice(-8), notes: false, ...window.DOOMAI?.choice($("#tvAi")), scanner: $("#tvScan").checked, web: $("#tvWeb").checked}).catch(e => ({error: String(e)})) || {error: "The assistant sent no answer."};
   $("#tvAsk").disabled = false;
   if (r.error) return say("Assistant", r.error, "neg");
   HIST.push({role: "user", text: q}, {role: "assistant", text: r.answer});
-  say("Assistant", r.answer);
+  say("Assistant", r.answer, "", true);
   if ($("#tvPut").checked) { const p = await api("/api/television", {what: "note", title: q.slice(0, 110), text: r.answer}).catch(e => ({error: String(e)})); if (p.error) toast(p.error, 6000); }
 }
 $("#tvAsk").onclick = ask;
 $("#tvQ").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } };
+window.DOOMAI?.picker($("#tvAi"), true);
 window.TVTAB = {show};
 })();

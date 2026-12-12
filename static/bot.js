@@ -40,7 +40,8 @@ function drawCfg() {
     ${TAB === "bbacktest" ? doomCfg(k) : ""}
     <div class="form" style="margin-top:8px">
       <button class="btn primary" id="botRun">${{bscreens: "Run screen", bbacktest: "Run pipeline"}[TAB]}</button> <span class="muted" id="botMsg"></span></div>
-    ${TAB === "bbacktest" ? `<p class="hint" style="max-width:none;margin-top:8px"><button class="btn sm" id="botHist"${INFO.history.running ? " disabled" : ""}>Download 10 years of history</button> <span id="botHistMsg">${histText()}</span> <button class="btn sm" id="botCmp" style="margin-left:10px">Compare the rules</button></p><div id="botCmpOut"></div>` : ""}
+    ${TAB === "bbacktest" ? `<p class="hint" style="max-width:none;margin-top:8px;border-left:3px solid var(--accent);padding-left:10px"><b>For the best backtests</b>, open the folder DoomTerminal is installed in with Claude Cowork, or any other AI app that works inside a folder, and ask it to backtest there. Working in the folder, it can read the guide in <code>docs/</code>, write strategy recipes into <code>data/bot/lab/inbox</code> and read every result, and so test many ideas in a row; the buttons on this page test one rule at a time.</p>
+    <p class="hint" style="max-width:none;margin-top:8px"><button class="btn sm" id="botHist"${INFO.history.running ? " disabled" : ""}>Download 10 years of history</button> <span id="botHistMsg">${histText()}</span> <button class="btn sm" id="botCmp" style="margin-left:10px">Compare the rules</button></p><div id="botCmpOut"></div>` : ""}
     <p class="hint" style="max-width:none">Notes behind this rule: ${k.notes.map(esc).join(" · ")}. Bots use each ticked market's most-traded symbols as they stood at each date (re-picked every month from its cached prices, so today's winners are not handed to the past); to refresh them, open that market and press Update prices.</p>`;
   $("#botKind").onchange = e => { CFG.kind = e.target.value; save(); drawCfg(); };
   $("#botAll").onchange = e => { CFG.markets = e.target.checked ? have.map(m => m.id) : []; save(); drawCfg(); };
@@ -298,6 +299,7 @@ async function show(tab) {
   }
   if (tab === "blive") return window.LIVE.show();          // its own page (static/live.js)
   if (tab === "bflows") return window.FLOWS.show();        // its own page (static/flows.js)
+  if (tab === "doomai") return;                            // its own page (static/doomai.js)
   $("#tab-" + tab).prepend($("#botCfg"));          // one settings card, moved to whichever tab is open
   drawCfg();
   if (tab === "bbacktest") pollDoom();

@@ -82,16 +82,25 @@ def build_prompt(question, hits, extra="", notes=True):
     return msg, [{"id": i, "label": n["label"]} for i, n, _ in hits]
 
 
-def ask(question, vault, st, extra="", history=(), notes=True, web=False):
+def ask(question, vault, st, extra="", history=(), notes=True, web=False, agent=None, model=""):
     """st: the settings dict (ai_provider, ai_api_key, ai_model, ai_base_url). extra: the scanner's figures, or "".
-    notes / web: the Notes and Internet switches."""
+    notes / web: the Notes and Internet switches. agent: an installed AI command-line agent picked on the page (it answers
+    instead of the saved API key), with its model."""
     question = str(question or "").strip()[:2000]
     prov, key, model, base = st.get("ai_provider"), st.get("ai_api_key"), st.get("ai_model"), st.get("ai_base_url")
     if not question:
         raise ValueError("Type a question first.")
-    if prov not in PROVIDERS or not model or not (key or (prov == "openai" and base)):      # a local OpenAI-compatible server needs no key
-        raise ValueError("Pick a provider and add your API key and a model name in Settings > AI assistant.")
     msg, sources = build_prompt(question, vault.search(question, k=6) if notes else [], extra, notes)
+    from . import doomai                             # the AI command-line agents installed on this computer (scanner/doomai.py)
+    if agent in doomai.AGENTS or prov not in PROVIDERS or not model or not (key or (prov == "openai" and base)):      # picked, or no key saved (a local OpenAI-compatible server needs no key)
+        agent, model = (agent, model) if agent in doomai.AGENTS else (doomai.first(), "")
+        if not agent:
+            raise ValueError("No AI was found. Install an AI command-line agent (Claude Code, Codex or OpenCode) and sign in to it once, or add an API key in Settings > AI assistant.")
+        prior = "".join(f"{'You were asked' if r == 'user' else 'You answered'}: {str(c)[:2000]}\n\n" for r, c in list(history)[-6:] if r in ("user", "assistant"))
+        text, err = doomai.run(agent, prior + msg, system_prompt(notes, bool(extra), True), model)
+        if err:
+            raise ValueError(err)
+        return {"answer": text.strip(), "sources": sources, "model": doomai.AGENTS[agent]["name"]}
     msgs = [{"role": r, "content": str(c)[:8000]} for r, c in list(history)[-6:] if r in ("user", "assistant")] + [{"role": "user", "content": msg}]
     return {"answer": PROVIDERS[prov][1](key, model, base, system_prompt(notes, bool(extra), web), msgs, web), "sources": sources, "model": model}
 

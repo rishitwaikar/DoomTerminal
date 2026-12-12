@@ -14,6 +14,7 @@ class El {
   querySelectorAll(s) { return this.reg.list(s); }
   closest() { return this; } scrollIntoView() {} blur() {}
   addEventListener() {} removeEventListener() {} replaceChildren() {} appendChild() {} after() {} prepend() {} focus() {} click() {}
+  append() {} setAttribute() {} removeAttribute() {} contains() { return false; } matches() { return false; }
   insertAdjacentHTML(where, h) { this.innerHTML = where === "afterbegin" ? h + this.innerHTML : this.innerHTML + h; }
   getBoundingClientRect() { return {left: 0, top: 0, width: 900, height: 300}; }
   get parentElement() { return this.querySelector("::parent"); }
@@ -81,7 +82,7 @@ async function bootApp(opts = {}) {
   // the test runner fails a test on any unhandled rejection: take those over while an app is running, so a page defect is reported, not a crash
   const prev = process.listeners("unhandledRejection"); prev.forEach(l => process.off("unhandledRejection", l));
   const onRej = e => uncaught.push(e); process.on("unhandledRejection", onRej); env.dispose = () => { process.off("unhandledRejection", onRej); prev.forEach(l => process.on("unhandledRejection", l)); };
-  env.runFile("tab-visibility.js"); env.runFile("app.js"); await env.flush();
+  env.runFile("app.js"); await env.flush();
   return env;
 }
 module.exports = {makeEnv, bootApp, El};

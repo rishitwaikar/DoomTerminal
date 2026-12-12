@@ -110,10 +110,15 @@ Adding your own (another exchange, a watchlist, another crypto venue) is one ent
 
 ![DoomBot's Backtest tab: the agents' board and the pipeline settings](docs/agent.png)
 
-The 🤖 button at the top right opens DoomBot (press it again to go back to your market). It runs rule-based strategies
+The 🤖 button at the top of the left column opens DoomBot (press it again to go back to your market). It runs rule-based strategies
 on the daily prices of the markets you tick. **All backtesting lives here**, so every strategy from every market faces
 the same tests. No order is ever sent on its own: the only place orders leave from is the Live trader tab, one batch at a
 time, after you press Approve.
+
+> **Backtests run best with an AI agent working in the project folder.** Link the folder DoomTerminal is installed in to
+> Claude Cowork (or open it with Claude Code, Codex or any other agent that works inside a folder) and ask it to
+> backtest. There it can read `docs/AGENT.md`, write strategy recipes into `data/bot/lab/inbox` and read every result,
+> so it tests many ideas in a row instead of one per button press. The buttons on the page do the same tests by hand.
 
 DoomBot has four tabs besides Notes and Television. **Backtest** is where strategies are judged; **Screens** shows what a
 rule would hold today and why; **Live trader** and **Flows** are described below.
@@ -200,6 +205,11 @@ basket you list. **Notes** opens with 98 notes on the maths behind all of it.
 
 ## Tabs
 
+The tabs, the market picker, Settings, DoomBot and the scan buttons sit in a column on the left. It slides away when the
+mouse leaves it; move to the left edge of the window, or press ☰ in the corner, to bring it back.
+
+![The left column: market, Settings, DoomBot, the tabs with Filters under Screens, and the scan buttons](docs/sidebar.png)
+
 The US stock market has every tab. Other markets show the ones their data supports.
 
 | Tab | What it does | Markets | Data |
@@ -214,9 +224,10 @@ The US stock market has every tab. Other markets show the ones their data suppor
 | **Volatility** | A map of the most-traded stocks coloured by how much each has moved lately, by sector. On the US market, also one stock's implied-volatility surface in 3D with its term structure and skew. | US, UK, India | the scan's prices; Yahoo option chains |
 | **Portfolio** | Type in your positions; get the beta-weighted delta and ways to hedge it. | all markets | Yahoo |
 | **OpenBB** | Lists and runs every command of the OpenBB packages on your computer. Without any key: the SEC, the CFTC, the US Treasury, Federal Reserve banks, the ECB, the IMF, the OECD, FINRA, Deribit, TMX, Fama-French, USDA and JODI. Results are a table, a chart and a CSV; option surfaces are drawn in 3D. | all markets, with OpenBB as the data source | OpenBB |
+| **DoomAI** | Ask an AI agent installed on your computer (Claude Code, Codex or OpenCode) about this market, with the last scan attached. No API key. Hide it in Settings → Tabs. | all | the agent's own sign-in |
 | **Insiders** *(hidden by default)* | Company insiders' open-market purchases and sales. Example trades until the data source is OpenBB or an SEC identity is saved in Settings. | US | example data, or SEC filings through OpenBB or edgartools |
 | **Credit** *(hidden by default)* | One company's textbook credit ratios, plus market gauges. Example figures until the data source is OpenBB with your own free FRED key. | US | Yahoo, or FRED through OpenBB |
-| **Search** | One ticker: financials, estimates, headlines, short interest, holders, analyst changes. With an SEC identity saved in Settings, financials come from company filings (8 to 12 quarters). | all markets | Yahoo; SEC filings on US |
+| **Search** (part of the ticker lookup at the top of **Value** on stock markets; its own tab on crypto, commodities and forex) | One ticker: financials, estimates, headlines, short interest, holders, analyst changes. With an SEC identity saved in Settings, financials come from company filings (8 to 12 quarters). | all markets | Yahoo; SEC filings on US |
 
 Tabs can be shown or hidden in **Settings → Tabs**.
 
@@ -236,6 +247,42 @@ Tabs can be shown or hidden in **Settings → Tabs**.
 - **No data is shipped with this project.** Every source is contacted from your own computer, under that source's terms, and what you download stays in `data/`. See [Your data, your responsibility](docs/SETUP.md#0-your-data-your-responsibility).
 - Everything downloaded is cached in `data/`, which is git-ignored. Delete the folder to start fresh.
 - Already have daily prices? (Only ever use a file you made yourself: a pickle file can run code when it is opened.) Save them as `data/prices.pkl.import` (a pickled `{ticker: DataFrame}` with Open, High, Low, Close, Volume columns and a date index). The next start uses it and computes every tab from it without the full download.
+
+## AI without an API key: DoomAI and the agents on your computer
+
+DoomTerminal looks for the AI command-line agents **Claude Code**, **Codex** and **OpenCode** on your computer and uses
+whichever it finds, on the sign-in you already have for it. Nothing to paste, and no key is kept by this app.
+
+![DoomAI: the agents found on this computer on the left, the chat in the middle, background tasks on the right](docs/doomai.png)
+
+- **DoomAI** (a tab on every market, right after Notes): a chat. The agents found on your computer are listed on the
+  left; pick one, choose its model, and ask about the market, a symbol or the news behind a move. The last scan is
+  attached to each message. **Run as task** (or a message that starts with `@codex` / `@opencode` / `@claude`) hands a
+  longer question to an agent in the background; its report appears under **Tasks** on the right.
+- **Television**: the chat under it has a picker of every agent found (with its models) and, if you saved one, the API
+  key from Settings. Scanner and Internet are on by default; it never reads your notes.
+  A symbol the scan does not hold (an ETF such as TQQQ, or any symbol while you are in DoomBot) is fetched when you
+  name it, so its chart is still drawn above the answer.
+- **Notes**: with no API key saved, its assistant is answered by the first agent found.
+- **The globe** (DoomBot → Flows): the box under the globe has the agent you pick answer with where to look and what to
+  draw, from the app's own Treasury, gold, futures, shipping and logged figures, and from a web search when those do
+  not hold the answer.
+- **Screens**: the screen chips, filter boxes and export buttons fold under a **Filters** arrow (also under the Screens
+  tab in the left column).
+
+![The chat under Television: pick the agent and model; the answer becomes a page with the scanner's chart](docs/television-chat.png)
+
+What an agent gets: a new empty folder that is deleted afterwards, a copy of the environment with every key, token and
+password variable removed, and the scan (for Notes, also the notes that match your question). Claude Code is given
+web search and nothing else; OpenCode has its file and shell tools switched off; Codex runs in its read-only sandbox,
+where it can still read files on your computer. No agent is told your portfolio or positions, and none can place an
+order. Answers can be wrong: check the sources they name. The code is `scanner/doomai.py`; `python3 -m scanner.doomai`
+checks all of the above against stand-in agents.
+
+**For the best backtests**, do not stop at the buttons: open the folder DoomTerminal is installed in with Claude Cowork,
+or any other AI app that works inside a folder, and ask it to backtest there. In the folder it can read
+`docs/AGENT.md`, write strategy recipes into `data/bot/lab/inbox` and read every result, so it can test many ideas in a
+row. The Backtest tab says the same.
 
 ## Optional: an AI assistant in the Notes tab
 
@@ -329,7 +376,8 @@ scanner/
   insiders.py          example insider trades, and the mapper for real ones
   events.py            the calendar's official dates (update yearly)
   vault.py             the notes folder as a graph, keyword search
-  assistant.py         the AI providers (Anthropic, OpenAI-compatible, Gemini)
+  assistant.py         the AI providers (Anthropic, OpenAI-compatible, Gemini); with no key, the agent doomai.py finds
+  doomai.py            DoomAI: finds Claude Code, Codex or OpenCode on this computer and asks them, boxed in
   telegram.py          the bot, blocks, schedules
   television.py        sends a screen or the live app to Television through its tv command (optional)
 static/                the dashboard: plain HTML, CSS and JavaScript, no build step (two themes, fonts/)

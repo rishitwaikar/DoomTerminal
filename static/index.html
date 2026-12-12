@@ -62,11 +62,11 @@ window.addEventListener("error", function (e) {
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="tv" title="Television: a display your AI agent can put documents, tables and pages on, with a chat box">Television</button>
   <button data-tab="notes" data-href="/notes" title="Notes: your Markdown notes as a 3D graph, with an AI assistant (hide in Settings)">Notes</button>
+  <button role="tab" data-tab="doomai" title="DoomAI: ask an AI agent installed on this computer (Claude Code, Codex or OpenCode) about this market, with the last scan attached">DoomAI</button>
   <button role="tab" data-tab="screens" class="active">Screens</button>
   <button role="tab" data-tab="market">Market</button>
   <button role="tab" data-tab="bbacktest" title="The pipeline: DoomBT, the backtest report, NautilusTrader">Backtest</button>
   <button role="tab" data-tab="bscreens">Screens</button>
-  <button role="tab" data-tab="agents" hidden title="AI agents run one pipeline: gather, find, strategy, backtest, portfolio, live (orders only after you confirm)">AI Agents</button>
   <button role="tab" data-tab="blive" title="Orders worked out from a strategy, checked against your guard rails, sent only when you approve them">Live trader</button>
   <button role="tab" data-tab="bflows" title="Outside series logged once a day (ships through chokepoints, aircraft in the air, news volume...) and the globe">Flows</button>
   <button role="tab" data-tab="calendar">Calendar</button>
@@ -134,9 +134,7 @@ window.addEventListener("error", function (e) {
 
   <!-- ================= BOT market: Screens, Backtest, DoomBT (static/bot.js, scanner/bots.py) ================= -->
   <section id="tab-bscreens" class="tab"><div class="card" id="botCfg"></div><div id="bsOut"></div></section>
-  <section id="tab-agents" class="tab" hidden><div class="card"><h3>AI Agents <span class="muted">· gather, find, strategy, backtest, portfolio, live</span></h3>
-    <p class="hint">Pick a market and a goal. The run stops at a live proposal: nothing is sent until you press Confirm. Try it on a paper or test account first.</p>
-    <div class="btns" style="flex-wrap:wrap;align-items:center"><select id="agMarket"></select><select id="agGoal"><option value="value">Value ideas</option><option value="screens">Screens</option></select><button class="btn primary" id="agStart">Start run</button><span id="agMsg"></span></div></div><div id="agOut"></div></section>
+  <section id="tab-doomai" class="tab"><div id="daOut"></div></section>
   <section id="tab-blive" class="tab"><div id="blOut"></div></section>
   <section id="tab-bflows" class="tab"><div id="bfOut"></div></section>
   <section id="tab-bbacktest" class="tab"><div id="bxOut"></div><div id="bbOut"></div><div id="bnOut"></div></section>
@@ -150,10 +148,11 @@ window.addEventListener("error", function (e) {
         <div id="tvLog" hidden style="max-height:180px;overflow:auto;margin-bottom:8px;font-size:13px"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <input type="text" id="tvQ" placeholder="Ask the assistant; the answer goes on Television…" autocomplete="off" style="flex:1;min-width:260px">
-          <label class="chk"><input type="checkbox" id="tvNotes" checked> Notes</label><label class="chk"><input type="checkbox" id="tvScan"> Scanner</label><label class="chk"><input type="checkbox" id="tvWeb"> Internet</label>
+          <select id="tvAi" aria-label="AI" title="Which AI answers: an agent found on this computer (Claude Code, Codex, OpenCode) with its model, or the API key from Settings"></select>
+          <label class="chk"><input type="checkbox" id="tvScan" checked> Scanner</label><label class="chk"><input type="checkbox" id="tvWeb" checked> Internet</label>
           <label class="chk" title="Save each answer as a page on the DoomTerminal channel, with charts from the scanner for the symbols you name"><input type="checkbox" id="tvPut" checked> Put on Television</label>
           <button class="btn primary" id="tvAsk">Ask</button></div>
-        <p class="hint" style="max-width:none"><a id="tvOpen" href="#" target="_blank" rel="noopener">Open Television in its own tab</a> if the frame above stays empty (some browsers and privacy tools block one local page inside another). This is DoomTerminal's own assistant (the AI provider and key from Settings), with the same three switches as the Notes chat. It can read your notes and the scan; it cannot click inside Television. An agent of your own (Claude Code, Codex and others) can drive Television directly once its skill is installed: <code>node_modules/.bin/tv skills install &lt;your agent's skills folder&gt;</code>.</p>
+        <p class="hint" style="max-width:none"><a id="tvOpen" href="#" target="_blank" rel="noopener">Open Television in its own tab</a> if the frame above stays empty (some browsers and privacy tools block one local page inside another). Pick which AI answers: an agent found on this computer (Claude Code, Codex or OpenCode, on the sign-in you already have for it) with its model, or the API key from Settings if you saved one. It is given the scan when Scanner is on and searches the web when Internet is on; it never reads your notes, and it cannot click inside Television. An agent of your own (Claude Code, Codex and others) can drive Television directly once its skill is installed: <code>node_modules/.bin/tv skills install &lt;your agent's skills folder&gt;</code>.</p>
       </div>
     </div>
   </section>
@@ -315,11 +314,11 @@ window.addEventListener("error", function (e) {
           <label class="chk"><input type="checkbox" data-tab="notes"> <b>Notes</b>: your Markdown notes as a 3D graph, with an AI assistant</label>
           <label class="chk"><input type="checkbox" data-tab="calendar"> <b>Calendar</b>: earnings and economic events</label>
           <label class="chk"><input type="checkbox" data-tab="insiders"> <b>Insiders</b>: insider trades (example data; real with OpenBB as the data source)</label>
-          <label class="chk"><input type="checkbox" data-tab="agents"> <b>AI Agents</b>: one run from data to a live trade proposal</label>
           <label class="chk"><input type="checkbox" data-tab="credit"> <b>Credit</b>: company credit ratios from Yahoo; gauges are examples, or real with OpenBB</label>
           <label class="chk"><input type="checkbox" data-tab="options"> <b>Options</b>: the position designer</label>
           <label class="chk"><input type="checkbox" data-tab="portfolio"> <b>Portfolio</b>: beta-weighted delta and hedges</label>
           <label class="chk"><input type="checkbox" data-tab="obb"> <b>OpenBB</b>: every data command of the OpenBB packages on this computer</label>
+          <label class="chk"><input type="checkbox" data-tab="doomai"> <b>DoomAI</b>: ask an AI agent installed on this computer</label>
         </span>
       </div>
       <div class="card">
@@ -419,8 +418,9 @@ window.addEventListener("error", function (e) {
 </aside>
 <div id="toast" class="toast" hidden></div>
 
+<link rel="stylesheet" href="/static/doomai.css">
+<link rel="stylesheet" href="/static/side.css">
 <script src="/api/market.js"></script>
-<script src="/static/tab-visibility.js"></script>
 <script src="/static/options.js"></script>
 <script src="/static/deschart.js"></script>
 <script src="/static/app.js"></script>
@@ -428,9 +428,10 @@ window.addEventListener("error", function (e) {
 <script src="/static/live.js"></script>
 <script src="/static/flows.js"></script>
 <script src="/static/value.js"></script>
-<script src="/static/agents.js"></script>
+<script src="/static/doomai.js"></script>
 <script src="/static/obb.js"></script>
 <script src="/static/vol.js"></script>
 <script src="/static/tv.js"></script>
+<script src="/static/side.js"></script>
 </body>
 </html>

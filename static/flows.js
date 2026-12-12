@@ -38,7 +38,11 @@ function drawGlobe(g) {
     (g.running ? `<div style="margin-bottom:8px"><button class="btn ghost" id="bfStop">Stop the globe</button> <span class="muted">Look at:</span>
         ${[["hormuz", "Hormuz"], ["suez", "Suez"], ["mandeb", "Bab el-Mandeb"], ["malacca", "Malacca"], ["panama", "Panama"], ["taiwan", "Taiwan Strait"], ["flights", "Flights"], ["quakes", "Earthquakes"]].map(([k, n]) => `<button class="btn sm" data-look="${k}">${n}</button>`).join(" ")}
         <a class="muted" href="http://127.0.0.1:8767/" target="_blank" rel="noopener" style="margin-left:8px">open it full size ↗</a></div>
-      <iframe id="bfFrame" title="God's Eye View" src="${esc(g.url)}" style="width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#000" allow="fullscreen"></iframe>`
+      <iframe id="bfFrame" title="God's Eye View" src="${esc(g.url)}" style="width:100%;height:560px;border:1px solid var(--line);border-radius:10px;background:#000" allow="fullscreen"></iframe>
+      <form id="bfAsk" style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><input type="text" id="bfAskQ" maxlength="1000" placeholder="Ask the globe: who sold Treasuries? where is shipping below normal?" aria-label="Ask the globe" style="flex:1;min-width:200px">
+        <select id="bfAskAi" aria-label="AI agent" title="Which AI agent found on this computer answers, and with which model"></select>
+        <button class="btn" type="submit" id="bfAskGo" title="The AI agent installed on this computer (Claude Code, Codex or OpenCode) answers with where to look and what to draw. No API key.">Ask</button></form>
+      <p id="bfAskSay" style="margin:8px 0 0;line-height:1.6" hidden role="status"></p>`
     : g.starting ? `<p class="muted">Starting… the first start takes up to a minute.</p>`
     : `<p style="margin:6px 0"><button class="btn primary" id="bfStart"${g.cloned && g.installed && g.node_ok ? "" : " disabled"}>Start the globe</button></p>
       <ul class="checks" style="margin:8px 0"><li><span class="${g.node_ok ? "ok" : "no"}">${g.node_ok ? "✓" : "✗"}</span>Node.js 24.14 or newer <span class="muted">· this computer: ${esc(g.node || "none found")}</span></li>
@@ -46,6 +50,17 @@ function drawGlobe(g) {
         <li><span class="${g.installed ? "ok" : "no"}">${g.installed ? "✓" : "✗"}</span>Then: <code>cd gods-eye-view &amp;&amp; npm ci</code> <span class="muted">· a few minutes, about 1 GB; needs no account or key</span></li></ul>
       <p class="hint" style="max-width:none">It shows live aircraft, ships, satellites and earthquakes on a 3D globe. Nothing of it ships with DoomTerminal: it stays in its own folder (git-ignored), runs only while you start it here, and reads its feeds under their own terms. The series below work without it.</p>`);
   if ($("#bfStart")) $("#bfStart").onclick = () => act({what: "globe_start"}, "Starting the globe");
+  if ($("#bfAskAi")) window.DOOMAI?.picker($("#bfAskAi"));
+  if ($("#bfAsk")) $("#bfAsk").onsubmit = async e => {
+    e.preventDefault(); const q = $("#bfAskQ").value.trim(), say = $("#bfAskSay"); if (!q || $("#bfAskGo").disabled) return;
+    $("#bfAskGo").disabled = true; say.hidden = false; say.textContent = "Asking the AI agent… it reads the figures below and searches the web, so this can take a minute or two.";
+    const r = await api("/api/flows", {what: "ask", q, ...window.DOOMAI?.choice($("#bfAskAi"))}).catch(x => ({error: String(x)}));
+    if ($("#bfAskGo")) $("#bfAskGo").disabled = false;
+    if (!$("#bfAskSay")) return;
+    const v = r && r.view;
+    $("#bfAskSay").textContent = !r || r.error || !v ? (r && r.error) || "No answer came back." : `${r.agent}: ${r.say}`;
+    if (v && !r.error) look([v.lat, v.lon, v.altitude_m, Array.isArray(v.layers) ? v.layers : []], Array.isArray(v.annotations) ? v.annotations : []);
+  };
   if ($("#bfStop")) $("#bfStop").onclick = () => act({what: "globe_stop"}, "Globe stopped");
   $$("#bfGlobe [data-look]").forEach(b => b.onclick = () => look(PLACES[b.dataset.look]));
 }

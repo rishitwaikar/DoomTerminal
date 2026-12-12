@@ -23,6 +23,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 
+def _text(x):
+    """A field of a request as text: anything else (a list, a number) counts as not given."""
+    return x if isinstance(x, str) else ""
+
+
 def quit_now(*_):
     """Ctrl+C: leave at once and quietly, wherever the program is (starting up, scanning, serving). Files are written to a
     .tmp copy and swapped in, so quitting cannot corrupt them."""
@@ -31,6 +36,8 @@ def quit_now(*_):
         sys.modules["scanner.television"].stop()
     except Exception:  # noqa: not loaded yet, or nothing to stop
         pass
+    doomai.stop()                                    # an agent still writing an answer
+    doomai.task_stop()                               # and its background tasks
     try:                                             # and the globe on the Flows tab
         sys.modules["scanner.globe"].stop()
     except Exception:  # noqa
@@ -70,7 +77,7 @@ AUTO_DEMO = ("SCANNER_MOCK" not in os.environ and "--check" not in sys.argv and 
 if AUTO_DEMO:
     os.environ["SCANNER_MOCK"] = "1"              # read by scanner/sources.py when it is imported below
 
-from scanner import agent_pipeline, assistant, bots, credit, doombt, events, filings, globe, lab, live, markets, metrics, obbdata, obbx, portfolio, research, series, sources, stage, television, value  # noqa: E402
+from scanner import doomai, assistant, bots, credit, doombt, events, filings, globe, lab, live, markets, metrics, obbdata, obbx, portfolio, research, series, sources, stage, television, value  # noqa: E402
 from scanner import engine as eng  # noqa: E402
 from scanner import insiders as insidersmod  # noqa: E402
 from scanner import options as optmod  # noqa: E402
@@ -124,7 +131,7 @@ elif NEW_VAULT:                                      # another market's first st
     VAULT.write_note("Watchlist.md", "# Watchlist\n\n" + "".join(f"- [[{s}]] {label}\n" for s, label in markets.CUR["bench"]))
 P_PORTFOLIO = os.path.join(eng.DATA, "portfolio.json")
 INSIDERS = obbdata.Insiders(eng.DATA, ENGINE.side_limiter, ENGINE.log)      # used when Settings > Data source is OpenBB
-TABS = ("tv", "notes", "calendar", "insiders", "credit", "options", "portfolio", "obb")     # tabs Settings can hide
+TABS = ("tv", "notes", "calendar", "insiders", "credit", "options", "portfolio", "obb", "doomai")     # tabs Settings can hide
 TYPES = {".woff2": "font/woff2", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 TICKER = re.compile(r"[^A-Z0-9.\-^=]")
@@ -158,18 +165,6 @@ class Host:
         return portfolio.analyse(items, closes([BENCH] + [p["und"] for p in items]), BENCH, markets.CUR.get("unit", "units"), "options" in markets.CUR["tabs"])
 
     @staticmethod
-    def agent_fns():
-        """The data behind the tabs for the AI Agents run: scanner screens, market summary, insiders, calendar, research, value."""
-        def gather(mids):
-            rows = ENGINE.rows()
-            top = [r["t"] for r in sorted(rows, key=lambda r: -((r.get("r_m3") or 0) + (r.get("r_m6") or 0)))[:10]]
-            res = {"screens": rows, "market": (ENGINE.results or {}).get("market"), "insiders": insidersmod.demo(rows, 90, None),
-                   "calendar": Host.events(14), "research": {t: research.research(t, ENGINE.side_limiter(), ENGINE.history(t)) for t in top[:3]}}
-            res["value"] = [v for v in value.payload([r["t"] for r in rows], {r["t"]: r for r in rows}, {r["t"]: r.get("fund") or {} for r in rows})["rows"] if v["passed"] >= 3][:25] if US else []
-            return res
-        return {"gather": gather, "analyse": Host.portfolio}
-
-    @staticmethod
     def events(days=4):
         return events.calendar(date.today(), date.today() + timedelta(days=days), {})["events"]
 
@@ -181,8 +176,11 @@ def scanner_context(question):
     """What the AI assistant gets when its Scanner switch is on: the market summary, the strongest symbols of the last scan,
     and the scan's figures for any symbol named in the question."""
     rows = {r["t"]: r for r in ENGINE.rows()}
+    fetched = "".join(f"\n{r['t']} (daily bars fetched now, to {c.index[-1]:%Y-%m-%d}): price {r['price']} day {r['chg']}% 1W {r['w1']}% 1M {r['m1']}% 3M {r['m3']}% 6M {r['m6']}% 12M {r['y1']}% | {r['from_high']}% below 52-week high"
+                      for r, c in outside_rows(question))
+    fetched = fetched and "\n\nSymbols named that are not in the scan (when the answer goes on Television the app draws their price chart above it itself, so do not say you cannot plot):" + fetched
     if not rows:
-        return "The scanner has no scan yet."
+        return ("This market has no scan of its own." if markets.CUR.get("bot") else "The scanner has no scan yet.") + fetched
     line = lambda r: (f"{r['t']} ({r.get('name') or ''}; {r.get('industry') or ''}) price {r.get('price')} day {r.get('chg')}% 1M {r.get('m1')}% 3M {r.get('m3')}% "
                       f"6M {r.get('m6')}% 12M {r.get('y1')}% | 1-99 ranks 3M {r.get('r_m3')} 6M {r.get('r_m6')} | {r.get('from_high')}% below 52-week high | "
                       f"{(r.get('st') or {}).get('name') or 'no stage'}")
@@ -191,7 +189,7 @@ def scanner_context(question):
     return (f"Market: {markets.CUR['name']}. Scan of {(ENGINE.results or {}).get('generated')}, {len(rows)} symbols"
             + (" (DEMO DATA: made-up prices)" if sources.MOCK else "") + ".\n" + tgmod.b_market(Host).replace("*", "")
             + ("\n\nSymbols named in the question:\n" + "\n".join(map(line, asked)) if asked else "")
-            + "\n\nStrongest by 3- and 6-month rank:\n" + "\n".join(map(line, top)))
+            + "\n\nStrongest by 3- and 6-month rank:\n" + "\n".join(map(line, top)) + fetched)
 
 
 def named_symbols(question, limit=3):
@@ -204,9 +202,37 @@ def named_symbols(question, limit=3):
     return [rows[t] for t in dict.fromkeys(out)][:limit]
 
 
+NOT_TICKERS = {"AI", "US", "USA", "UK", "EU", "ETF", "ETFS", "CEO", "CFO", "IPO", "GDP", "CPI", "FED", "FOMC", "SEC", "USD", "EUR", "YTD", "ATH", "EPS", "PE", "AND", "THE", "FOR", "HOW", "WHY", "WHAT", "PLOT", "CHART", "NEWS"}
+
+
+def outside_rows(question, limit=2):
+    """Symbols the question names that the scan does not hold (an ETF, another market's stock, any symbol while in DoomBot): their
+    daily bars are fetched (1 request each, then cached) and turned into a row with the figures a chart card needs."""
+    rows, q = {r["t"] for r in ENGINE.rows()}, str(question)
+    cand = re.findall(r"\$([A-Za-z][A-Za-z0-9.\-]{0,9})\b", q) + re.findall(r"\b(?:plot|chart|graph|draw)\s+(?:of\s+|the\s+)?([A-Za-z][A-Za-z0-9.\-]{0,9})\b", q, re.I) + re.findall(r"\b[A-Z][A-Z0-9.\-]{1,5}\b", q)
+    out = []
+    for t in dict.fromkeys(ticker(w) for w in cand if w.upper() not in NOT_TICKERS):
+        if not t or t in rows or len(out) >= limit:
+            continue
+        try:
+            df = ENGINE.history(t)
+        except Exception:  # noqa: no connection, rate limit, a word that is no ticker
+            df = None
+        c = df["Close"].dropna() if df is not None else []
+        if len(c) < 30:
+            continue
+        back = lambda n: round((float(c.iloc[-1]) / float(c.iloc[-1 - n]) - 1) * 100, 1) if len(c) > n and c.iloc[-1 - n] > 0 else None
+        out.append(({"t": t, "name": "not in the scan: daily bars fetched now", "price": round(float(c.iloc[-1]), 2), "chg": back(1), "w1": back(5), "m1": back(21), "m3": back(63), "m6": back(126), "y1": back(252),
+                     "from_high": round((1 - float(c.iloc[-1]) / float(c.iloc[-252:].max())) * 100, 1)}, c.iloc[-252:]))
+    return out
+
+
 def visual_cards(question):
     """Television answers: cards drawn from the scanner for the symbols the question names, or the market's leaders when it names none."""
-    asked = named_symbols(question)
+    asked, extra = named_symbols(question), outside_rows(question)
+    more = [television.symbol_card(r, [float(x) for x in c], c.index[0].strftime("%Y-%m-%d"), c.index[-1].strftime("%Y-%m-%d")) for r, c in extra]
+    if more and not asked:
+        return more
     if not asked:
         top = sorted((r for r in ENGINE.rows() if (r.get("dvol_m") or 0) >= 5 or not eng.STOCKS), key=lambda r: -((r.get("r_m3") or 0) + (r.get("r_m6") or 0)))
         return [c for c in [television.market_card(top, markets.CUR["name"])] if c]
@@ -226,7 +252,7 @@ def visual_cards(question):
             elif sources.OPENBB or (filings.IDENTITY and filings.status()["installed"]):
                 ins, note = [x for x in INSIDERS.get([], 400, r["t"]).get("corp", [])][:200], "· last 400 days, from SEC filings"
         cards.append(television.symbol_card(r, [float(x) for x in c], c.index[0].strftime("%Y-%m-%d") if len(c) else "", c.index[-1].strftime("%Y-%m-%d") if len(c) else "", ins, note))
-    return cards
+    return cards + more
 
 
 def public_settings():
@@ -240,6 +266,7 @@ def public_settings():
     s["telegram"] = TG.info()
     s["tg_blocks"] = {k: v[0] for k, v in tgmod.BLOCKS.items()}
     s["ai_providers"] = {k: v[0] for k, v in assistant.PROVIDERS.items()}
+    s["ai_agent"] = (doomai.AGENTS.get(doomai.first()) or {}).get("name")        # what answers when no key is saved (scanner/doomai.py)
     for k in eng.SECRETS:
         v = s.pop(k, "") or ""
         s[k + "_set"], s[k + "_hint"] = bool(v), ("…" + v[-4:]) if len(v) > 8 else ""
@@ -353,7 +380,7 @@ class Handler(BaseHTTPRequestHandler):
                 for n in g["nodes"]:
                     n["watch"] = n["label"] in wl
                 return self._send(200, dict(g, obsidian="obsidian://open?path=" + quote(VAULT.path, safe=""),
-                                            ai=bool(eng.load_settings().get("ai_api_key") or eng.load_settings().get("ai_base_url"))))
+                                            ai=bool(eng.load_settings().get("ai_api_key") or eng.load_settings().get("ai_base_url") or doomai.first())))
             if u.path == "/api/notes/watchlist":             # the left-hand watchlist panel (vault/Watchlist.md + the last scan)
                 rows, out = {r["t"]: r for r in ENGINE.rows()}, []
                 for line in (VAULT.read_rel("Watchlist.md") or "").splitlines():
@@ -415,11 +442,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, dict(bots.info(), doombt={"ranges": doombt.RANGES, "max_perms": doombt.MAX_PERMS}))
             if u.path == "/api/live":                         # DoomBot > Live trader (scanner/live.py)
                 return self._send(200, live.view())
-            if u.path == "/api/agents/state":                 # AI Agents tab: stage-by-stage state of one run (scanner/agent_pipeline.py)
-                try:
-                    return self._send(200, agent_pipeline.get(q.get("id")).view())
-                except ValueError as e:
-                    return self._send(404, {"error": str(e)})
+            if u.path == "/api/doomai":                       # DoomAI tab: which AI command-line agents are on this computer (scanner/doomai.py)
+                st = eng.load_settings()
+                return self._send(200, {"agents": doomai.agents(), "tasks": doomai.tasks(), "key": st.get("ai_model") if st.get("ai_api_key") or st.get("ai_base_url") else ""})
             if u.path == "/api/flows":                        # DoomBot > Flows: the outside series and the globe (scanner/series.py, scanner/globe.py)
                 if q.get("headlines"):                        # the newest articles for one news search
                     try:
@@ -554,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     return self._send(200, assistant.ask(b.get("q"), VAULT, s, scanner_context(b.get("q")) if b.get("scanner") else "",
                                                          [(h.get("role"), h.get("text")) for h in (b.get("history") or []) if isinstance(h, dict)],
-                                                         notes=b.get("notes", True) is not False, web=bool(b.get("web"))))
+                                                         notes=b.get("notes", True) is not False, web=bool(b.get("web")), agent=_text(b.get("agent")), model=_text(b.get("model"))))
                 except (ValueError, RuntimeError) as e:
                     return self._send(200, {"error": str(e)})
                 except Exception as e:  # noqa: network down, timeout
@@ -702,15 +727,6 @@ class Handler(BaseHTTPRequestHandler):
                                     "altman_z": m.get("altman_z")}})
                 matches = value.screen(stocks, preset, bool(b.get("safety_filter", True)))
                 return self._send(200, {"preset": preset, "safety_filter": bool(b.get("safety_filter", True)), "universe_count": len(universe), "count": len(matches), "rows": matches})
-            if u.path in ("/api/agents/start", "/api/agents/confirm", "/api/agents/cancel"):   # AI Agents tab (scanner/agent_pipeline.py)
-                try:
-                    if u.path.endswith("start"):
-                        mk = b.get("market") if isinstance(b.get("market"), str) else "all"
-                        return self._send(200, agent_pipeline.start(Host.agent_fns(), market=mk, kind=b.get("kind") or "xsmom", params=b.get("params") if isinstance(b.get("params"), dict) else {}).view())
-                    r = agent_pipeline.get(b.get("id"))
-                    return self._send(200, (r.confirm() if u.path.endswith("confirm") else r.cancel()).view())
-                except ValueError as e:
-                    return self._send(200, {"error": str(e)})
             if u.path == "/api/live":                          # Live trader: every action here is a press of a button on the page
                 try:
                     what = b.get("what")
@@ -743,12 +759,33 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 except ValueError as e:
                     return self._send(200, {"error": str(e)})
+            if u.path == "/api/doomai":                        # DoomAI tab: ask the picked agent, stop it, or start a new conversation
+                what = b.get("what")
+                if what == "stop":
+                    return self._send(200, {"stopped": doomai.stop()})
+                if what == "new":
+                    doomai.forget()
+                    return self._send(200, {"ok": True})
+                if what == "tasks":
+                    return self._send(200, {"tasks": doomai.tasks()})
+                if what in ("task_stop", "task_clear"):
+                    return self._send(200, doomai.task_stop(str(b.get("id"))) if what == "task_stop" else doomai.task_clear())
+                try:
+                    ctx = scanner_context(b.get("q"))
+                except Exception as e:  # noqa: a market with no scan, or a bot market: the agent is told so instead of failing
+                    ctx = f"(The app's scan could not be read: {type(e).__name__})"
+                return self._send(200, (doomai.delegate if what == "task" else doomai.ask)(b.get("q"), ctx, _text(b.get("agent")), _text(b.get("model"))))
             if u.path == "/api/flows":                         # Flows tab: every action is a press of a button on the page
                 try:
                     what = b.get("what")
                     if what == "refresh":
                         if not series.spawn(True):
                             return self._send(200, {"error": "Demo mode has no feeds to ask." if sources.MOCK else "The feeds are being read right now."})
+                    elif what == "ask":                        # a question for the globe, answered by the AI agent installed on this computer
+                        lay = series.layers()
+                        data = "\n\n".join(f"{v['title']} (to {v['asof']}):\n" + "\n".join(r[0] for r in v["rows"]) for v in lay.values())
+                        logged = "\n".join(f"{n['title']}: {n['last']:g} on {n['to']}" + (f" ({n['vs30']:+g}% against its 30-reading average)" if n.get("vs30") is not None else "") for n in series.names() if n["source"] != "your file")[:6000]
+                        return self._send(200, doomai.globe(b.get("q"), "\n\n".join(x for x in (data, logged and "Series logged daily:\n" + logged) if x) or "(No flow figures have been read yet.)", _text(b.get("agent")), _text(b.get("model"))))
                     elif what == "globe_start":
                         globe.start(PORT)
                     elif what == "globe_stop":

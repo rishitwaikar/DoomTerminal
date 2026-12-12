@@ -74,14 +74,15 @@ async function runScreen() {
   if (!r || r.error || !Array.isArray(r.rows)) { $("#vsOut").innerHTML = `<span class="neg">${esc(r?.error || "No screen result came back.")}</span>`; return; }
   $("#vsOut").innerHTML = `<p class="hint" style="max-width:none">${esc(r.preset)}: ${n1(r.count)} of ${n1(r.universe_count)} stocks passed${r.safety_filter ? " (Altman Z safety filter on)" : ""}.</p>` + (r.rows.length ? `<div class="tablewrap" style="max-height:480px"><table class="grid"><thead><tr><th class="l">Stock</th><th>Price</th><th>Market cap</th><th>ROIC</th><th>Earnings yield</th><th>PEG</th><th>Altman Z</th></tr></thead><tbody>${r.rows.map(x => { const f = x.fundamentals || {};
     return `<tr><td class="l"><a href="#" class="vl-open tk" data-t="${esc(x.ticker)}">${esc(x.ticker)}</a></td><td>${usd(f.price)}</td><td>${money(f.mcap)}</td><td>${frac(f.roic)}</td><td>${frac(f.earnings_yield)}</td><td>${d1(f.peg, "", 2)}</td><td>${d1(f.altman_z, "", 2)}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="hint">No stock passed.</p>`);
-  $$("#vsOut .vl-open").forEach(a => a.onclick = e => { e.preventDefault(); $("#valUS").scrollIntoView(); lookup(a.dataset.t); });
+  $$("#vsOut .vl-open").forEach(a => a.onclick = e => { e.preventDefault(); $("#vlForm").scrollIntoView({block: "center"}); find(a.dataset.t); });
 }
+const find = t => window.APP.research ? window.APP.research(t) : lookup(t);          // with Search folded in, research runs the value lookup too (static/app.js)
 function show() {
   if (LOADED) return;
   LOADED = true;
   if (US) {
     $("#valUS").hidden = false;
-    $("#vlForm").onsubmit = e => { e.preventDefault(); lookup($("#vlTicker").value); };
+    $("#vlForm").onsubmit = e => { e.preventDefault(); find($("#vlTicker").value); };
     $("#vsGo").onclick = runScreen;
   }
   $("#valTickers").value = saved().join(", ");
@@ -98,5 +99,5 @@ function show() {
   };
   load(saved());
 }
-window.VALUE = {show};
+window.VALUE = {show, lookup};
 })();

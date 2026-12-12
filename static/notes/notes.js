@@ -209,7 +209,7 @@ function showCount() {
   const n = GRAPH ? GRAPH.nodes.filter(x => x.path).length : 0, p = $("#pNotes");
   p.textContent = "NOTES · " + n; p.className = "pill " + (n ? "ok" : "warn"); p.title = (GRAPH && GRAPH.vault) || "";
   if (GRAPH && GRAPH.obsidian) $("#bVault").href = GRAPH.obsidian;
-  $("#askBtn").title = GRAPH && GRAPH.ai ? "Ask the AI assistant about your notes" : "Add an API key in Settings > AI assistant first";
+  $("#askBtn").title = GRAPH && GRAPH.ai ? "Ask the AI assistant about your notes" : "Install an AI command-line agent (Claude Code, Codex or OpenCode), or add an API key in Settings > AI assistant";
 }
 /* ------------------------------------------------------------------ watchlist: hover the left edge */
 const sgn1 = v => v == null ? "–" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%";

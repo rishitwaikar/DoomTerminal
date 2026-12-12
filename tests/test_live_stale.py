@@ -3,7 +3,7 @@ from unittest import mock
 
 import pandas as pd
 
-from scanner import agent_pipeline as ap, live
+from scanner import live
 
 MON = pd.Timestamp("2026-12-07 09:00")
 
@@ -36,19 +36,6 @@ class Age(unittest.TestCase):
     def test_weekend_alone_does_not_count_but_real_age_does(self):
         self.assertEqual(live.age_days("2026-12-03", MON), 2)         # Thu -> Mon
         self.assertTrue(sheet_at("2026-11-30", pd.Timestamp("2026-12-07"))["stale"])   # 5 weekdays
-
-
-class LiveStage(unittest.TestCase):
-    def test_stale_prices_give_a_handled_result_naming_the_market(self):
-        def propose():
-            raise live.StalePrices("The prices are 4 days old", ["crypto"])
-        f = {"gather": lambda m: {"screens": []}, "strategy": lambda r, o: {"kind": "xsmom", "markets": r.markets, "params": {}},
-             "backtest": lambda r, o: {"qualifies": True}, "analyse": lambda: {}, "propose": propose, "decide": lambda *a: {}}
-        r = ap.Run(market="crypto", fns=f).execute()
-        st = r.stages["live"]
-        self.assertEqual((st["status"], r.status), ("blocked", "needs_update"))
-        self.assertIn("crypto", st["error"])
-        self.assertEqual(st["output"]["update"], ["crypto"])
 
 
 if __name__ == "__main__":
