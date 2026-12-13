@@ -1,7 +1,5 @@
 # DoomTerminal
 
-*Support DoomTerminal:* donations in ETH or any ERC-20 token to `0xdBE933EB25EC9708f08e3B5c0a92B5F4b1e7671f`
-
 **An open-source market terminal that runs on your own computer.** Six markets, DoomBot (an AI agent proposes
 strategies and each one is tested against shuffled histories), an honest backtest scorecard, an options designer, a 3D volatility surface, value analysis, a notes graph with an AI assistant,
 about 1,100 data commands from some twenty public sources through OpenBB, and a built-in
