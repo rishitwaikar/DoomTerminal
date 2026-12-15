@@ -1,5 +1,7 @@
 # DoomTerminal
 
+To make this more useful, combine it with https://github.com/londonstrategicedge/lse-terminal
+
 **An open-source market terminal that runs on your own computer.** Six markets, DoomBot (an AI agent proposes
 strategies and each one is tested against shuffled histories), an honest backtest scorecard, an options designer, a 3D volatility surface, value analysis, a notes graph with an AI assistant,
 about 1,100 data commands from some twenty public sources through OpenBB, and a built-in
